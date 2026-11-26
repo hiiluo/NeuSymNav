@@ -291,3 +291,70 @@ v4 = v3, nhưng `clip_verify` chỉ còn sofa và bed, và không có `reject_ma
 - **So với v4:** 104 → 113, wins 9, losses 0, p = 0.004. Có 7 ca stopped_too_far → OK (early_stop) và 2 ca sofa wrong_object_stop → OK.
 - **Thất bại còn lại (v5):** budget_exhausted 12, wrong_object_stop 12, stopped_too_far 9, seen_not_detected 8, stopped_elsewhere 7, never_seen 6.
 - **Kiểm chứng (bước 2–3 của kế hoạch):** đã xếp hàng `paper-b3-v5-holdout180` và `paper-b3-v5novmap-holdout180` (ablation value map); `paper-b0-holdout180` đang chạy. Kết luận về value map sẽ lấy từ held-out.
+
+### 23/11 00:10 — Held-out: B0 xong
+- `paper-b0-holdout180` (`hm3d_v2-val-holdout`, 180 tập, 30 scene của TEST), exit 0.
+- **Kết quả:** SR **104/180 (0,578)**, SPL 0,192, OSR 143/180. Mức này gần với B0 trên DEV167 (0,557).
+- `paper-b3-v5-holdout180` đang chạy (161/180). `paper-b3-v5novmap-holdout180` vừa bắt đầu.
+
+### 23/11 09:50 — Held-out: v5 so với B0
+- `paper-b3-v5-holdout180` exit 0. **SR 114/180 (0,633)**, SPL 0,244, OSR 145/180.
+- **So cặp với B0** (104/180): wins 27, losses 17, **net +10**, p = 0,174, PASS. SPL 0,192 → 0,244.
+- Mức tăng giữ được trên 30 scene chưa từng tinh chỉnh, nhưng chỉ khoảng một nửa so với DEV (+20/167, tức +12 %). Trên
+  held-out là +5,6 điểm SR, phù hợp với dự đoán có overfit một phần.
+- **Thất bại còn lại (held-out):** wrong_object_stop 20, stopped_too_far 11, stopped_elsewhere 11, budget_exhausted 9,
+  seen_not_detected 7, never_seen 6, invalid 2.
+- Ablation value map (`paper-b3-v5novmap-holdout180`) đang chấm điểm.
+
+### 23/11 10:20 — Held-out: ablation value map (bước 2 của kế hoạch kiểm chứng)
+`paper-b3-v5novmap-holdout180` = v5 với `value_weight_m = 0`. Value map vẫn được tính và veto SigLIP vẫn chạy, chỉ việc
+chọn frontier không dùng value map. Exit 0.
+
+| Held-out 180 | SR | SPL | So với B0 |
+|---|---|---|---|
+| B0 | 104 (0,578) | 0,192 | — |
+| v5 không value map | 110 (0,611) | 0,220 | 18/12, net +6 |
+| **v5** | **114 (0,633)** | **0,244** | 27/17, net +10 |
+
+- **Phần đóng góp của value map** (v5 so với không value map): SR 110 → 114, wins 16, losses 12, net +4, p = 0,57.
+  SPL **+0,024**.
+- **Đọc kết quả:**
+  - Trong mức tăng của v5 so với B0 (+10 SR, +0,052 SPL), khoảng +6 SR / +0,028 SPL đến từ nhận đúng vật và dừng đúng
+    chỗ, và khoảng +4 SR / +0,024 SPL đến từ value map.
+  - Value map giúp rõ nhất ở SPL (tìm nhanh hơn). Về SR, mức tăng có hướng dương nhưng chưa có ý nghĩa thống kê.
+  - Thắng và thua đổi chỗ nhiều (16/12). Value map vừa dẫn tới vật đúng sớm hơn, vừa đôi khi kéo robot đi lạc
+    (never_seen 3, budget_exhausted 3 trong các ca thua).
+
+### 24/11 13:10 — TEST180 (xác nhận cuối, không tinh chỉnh): v5 so với B0
+- `paper-b3-v5-test180` (sau khi tạm dừng thì chạy tiếp từ 18/180; code B0/B3 không đổi hành vi):
+  - SR 112 → **120/180 (0,667)**, SPL 0,210 → **0,270**;
+  - wins 23, losses 15, **net +8**, p = 0,256, PASS.
+- **Ba tập độc lập cùng chiều:** DEV167 +20, held-out +10, TEST180 +8. SPL tăng khoảng 0,05–0,06 trên cả ba.
+- val 1000: `paper-b0-rest473` và `paper-b3-v5-rest473` đang chạy.
+
+### 25/11 10:50 — val1000 (toàn bộ HM3D v2 val): v5 so với B0
+
+- **Runs:** `paper-{b0,b3-v5}-{dev60,devx107,test180,holdout180,rest473}`, ghép lại đúng 1000 tập val chính thức (đã kiểm
+  0 trùng, 527 + 473 = 1000). `paper-b3-v5-rest473` xong 10:47, exit 0; `paper-b0-rest473` xong 05:40, exit 0.
+- **Lệnh:** `python3 tools/objectnav/paper/dev167_gate.py paper-b3-v5-dev60,paper-b3-v5-devx107,paper-b3-v5-test180,paper-b3-v5-holdout180,paper-b3-v5-rest473 --ref paper-b0-dev60,paper-b0-devx107,paper-b0-test180,paper-b0-holdout180,paper-b0-rest473`
+
+| Split | n | B0 SR | v5 SR |
+|---|---|---|---|
+| DEV60 | 60 | 36 | 42 |
+| DEV-extra | 107 | 57 | 71 |
+| TEST180 | 180 | 112 | 120 |
+| holdout180 | 180 | 104 | 114 |
+| rest473 | 473 | 265 (SPL 0,196) | 302 (SPL 0,252) |
+| **val1000** | **1000** | **574 (57,4%), SPL 0,200** | **649 (64,9%), SPL 0,257** |
+
+- So cặp: v5 thắng 146, thua 71, **net +75** (McNemar p < 0,001).
+- Bootstrap 95% (5000 lần, theo tập):
+  - v5 SR [0,619; 0,679], SPL [0,242; 0,273];
+  - ΔSR +0,075 [0,046; 0,104]; ΔSPL +0,057 [0,045; 0,070].
+- 6 tập `invalid_episode` được tính là thất bại ở cả hai bên.
+- Thất bại của v5: wrong_object_stop 114, stopped_too_far 59, budget_exhausted 57, never_seen 44, stopped_elsewhere 42,
+  seen_not_detected 29.
+- **Lưu ý:** DEV167 (167 tập) là tập đã tinh chỉnh. Phần không tinh chỉnh (833 tập: TEST180, holdout180, rest473) có
+  v5 536/833 = 64,3%, B0 481/833 = 57,7%.
+- So sánh tham khảo (số do paper báo cáo, khác cài đặt): ApexNav HM3D v2 76,2 / 38,0. VLFM báo cáo trên HM3D v1
+  (52,5 / 30,4), nên không so trực tiếp được với val v2. SPL là điểm yếu chính của v5.

@@ -1,6 +1,6 @@
 # Bàn giao B3-semsearch v5 (paper mode, Habitat ObjectNav challenge 2023)
 
-Ngày 22/11/2026. Đây là bản tốt nhất hiện tại để phát triển tiếp.
+Ngày 22/11/2026, cập nhật kiểm chứng 26/11. Đây là bản tốt nhất hiện tại (tag `b3v5-best-20261125`).
 - Nhật ký chi tiết từng phiên bản, kể cả các hướng đã bỏ: [journal/B3-semsearch.md](journal/B3-semsearch.md).
 - Phần "vase → plant" và VLM của v5 bắt nguồn từ [journal/B1-lastmile-plant.md](journal/B1-lastmile-plant.md).
 - Protocol paper mode: [paper-protocol-plan.md](paper-protocol-plan.md) và [journal/paper-protocol.md](journal/paper-protocol.md).
@@ -23,13 +23,40 @@ DEV167 = `hm3d_v2-val-dev` (60) + `hm3d_v2-val-dev-extra` (107), 6 scene.
 - So với v4: v5 thắng 9, thua 0 (p = 0,004).
 - Thất bại còn lại của v5: budget_exhausted 12, wrong_object_stop 12, stopped_too_far 9, seen_not_detected 8,
   stopped_elsewhere 7, never_seen 6.
-- **Chưa được kiểm chứng độc lập:**
-  - Mọi lựa chọn từ v1 tới v5 đều được tinh chỉnh trên DEV167.
-  - Tập held-out mới `configs/objectnav/splits/hm3d_v2-val-holdout.json` đang được chạy: 180 tập, lấy từ 30 scene của
-    TEST, không trùng DEV167 hay TEST180.
-  - Đang chạy B0, v5 và `paper-b3-v5-novmap` (ablation: tắt value map khi chọn frontier). Kết quả sẽ được thêm vào journal.
-  - TEST180 (`hm3d_v2-val-test`) chỉ dùng để xác nhận cuối, chưa chạy cho v5.
-  - Tiền lệ: bản B1 trước đây được +3 trên DEV nhưng chỉ +1 trên TEST.
+- Mọi lựa chọn từ v1 tới v5 đều tinh chỉnh trên DEV167. Phần kiểm chứng bên dưới dùng các tập chưa tinh chỉnh.
+
+### Kiểm chứng (23–25/11): held-out, TEST180, toàn bộ val 1000
+
+Các split:
+- `hm3d_v2-val-holdout`: 180 tập, 30 scene của TEST, không trùng DEV167 hay TEST180.
+- `hm3d_v2-val-test`: 180 tập.
+- `hm3d_v2-val-rest`: 473 tập, phần còn lại của val.
+
+DEV167 + holdout + TEST + rest = đúng 1000 tập val chính thức, đã kiểm không trùng.
+
+| Tập | n | B0 SR / SPL | v5 SR / SPL | Thắng/thua, net | McNemar p |
+|---|---|---|---|---|---|
+| DEV167 (đã tinh chỉnh) | 167 | 93 / 0,209 | 113 / 0,273 | 27/7, +20 | 0,001 |
+| holdout180 | 180 | 104 / 0,192 | 114 / 0,244 | 27/17, +10 | 0,17 |
+| TEST180 | 180 | 112 / 0,210 | 120 / 0,270 | 23/15, +8 | 0,26 |
+| rest473 | 473 | 265 / 0,196 | 302 / 0,252 | 69/32, +37 | 3e-4 |
+| **val 1000** | **1000** | **574 (57,4%) / 0,200** | **649 (64,9%) / 0,257** | **146/71, +75** | **4e-7** |
+
+- **Chỉ tính 833 tập chưa tinh chỉnh:** v5 64,3% so với B0 57,7%, SPL 0,254 so với 0,198, net +55, p = 6e-5.
+  DEV167 cao hơn khoảng 3 điểm, tức có overfit nhẹ.
+- **Bootstrap 95% trên val 1000:**
+  - ΔSR +0,075 [0,046; 0,104];
+  - ΔSPL +0,057 [0,045; 0,071].
+  - 6 tập `invalid_episode` được tính là thất bại ở cả hai bên.
+- **Ablation value map** (holdout180, `paper-b3-v5-novmap.json`): SR 110 so với 114 của v5, SPL 0,220 so với 0,244.
+  Value map đóng góp khoảng +4 SR và +0,024 SPL. Phần còn lại của mức tăng đến từ nhận đúng vật và dừng đúng chỗ.
+- **Theo loại vật (v5, val 1000, SR / SPL):**
+  - bed 0,84 / 0,37; chair 0,74 / 0,25; toilet 0,72 / 0,32;
+  - sofa 0,65 / 0,24; plant 0,45 / 0,17; tv 0,42 / 0,18.
+- **Thất bại của v5 (val 1000):** wrong_object_stop 114, stopped_too_far 59, budget_exhausted 57, never_seen 44,
+  stopped_elsewhere 42, seen_not_detected 29.
+- **Tham khảo** (số do các paper báo cáo, khác cài đặt): ApexNav HM3D v2 76,2 / 38,0. VLFM báo cáo trên HM3D v1
+  (52,5 / 30,4), nên không so trực tiếp được. SPL là điểm yếu chính của v5.
 
 ## 2. v5 gồm những gì
 
@@ -100,5 +127,8 @@ bash tools/objectnav/paper/run_dev60.sh paper-b3-v5-dev60 b3 configs/objectnav/p
 
 ## 6. Đang làm tiếp (chưa có trong PR này)
 
-- Kiểm chứng trên held-out: B0, v5, và v5 tắt value map.
-- Lớp tìm kiếm neuro-symbolic (3DSG nhẹ: phòng, loại phòng, KB, luật suy diễn) đặt trên v5. Sẽ gửi PR riêng khi có kết quả.
+- Kiểm chứng trên held-out, TEST180 và val 1000: **đã xong** (mục 1).
+- Ablation context prior trong v5 trên holdout180: đang chạy (26/11).
+- Lớp tìm kiếm neuro-symbolic (3DSG nhẹ: phòng, loại phòng, KB, luật suy diễn) đặt trên v5 (B4, v1–v4): trên DEV167
+  không bản nào hơn v5 (net −3 tới −6), nên không đưa vào PR này. Hướng tiếp theo là dùng v5 làm skill tìm vật cho các
+  lệnh phức tạp hơn (L2–L4), không phải tăng thêm ObjectNav thuần.
