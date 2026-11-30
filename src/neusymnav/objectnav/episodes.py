@@ -125,6 +125,12 @@ def _goals_for(goals_by_category: dict, scene_id: str, category: str) -> Tuple[O
 def load_episode_set(episode_set: str, split: str, habitat_data: Path = DEFAULT_HABITAT_DATA,
                      *, scenes: Optional[Iterable[str]] = None) -> List[Episode]:
     """All episodes of one set/split, in file order (scene files sorted by name)."""
+    if episode_set == 'iin_text':      # instance goals: own layout, same Episode record (instance_episodes.py)
+        from .instance_episodes import load_instance_set
+        return load_instance_set(episode_set, split, habitat_data, scenes=scenes)
+    if episode_set == 'langmap_room':  # L3 P2b: LangMap room-level episodes (langmap_episodes.py)
+        from .langmap_episodes import load_langmap_set
+        return load_langmap_set(episode_set, split, habitat_data, scenes=scenes)
     if episode_set not in EPISODE_SETS:
         raise ValueError('unknown episode set %r (known: %s)' % (episode_set, ', '.join(EPISODE_SETS)))
     habitat_data = Path(habitat_data)

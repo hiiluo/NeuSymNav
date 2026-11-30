@@ -35,6 +35,9 @@ def main(argv=None):
     ap.add_argument('--split', required=True)
     ap.add_argument('--habitat-data', type=Path, default=DEFAULT_HABITAT_DATA)
     ap.add_argument('--out-prefix', type=Path)
+    ap.add_argument('--success-m', type=float, default=0.1,
+                    help='success radius around the goal view points (0.1 m = paper protocol; 1.0 m for the '
+                         'InstanceNav/GOAT criterion, reported alongside, never instead)')
     a = ap.parse_args(argv)
     records = [json.loads(line) for line in a.trajectories.read_text().splitlines() if line.strip()]
     if not records:
@@ -63,7 +66,7 @@ def main(argv=None):
                     positions=rec['positions'], called_stop=bool(rec['called_stop']),
                     distance_to_goal=lambda p, vps=targets: ht.distance_to_goal(sim, p, vps),
                     steps=int(rec['steps']), sim_time_s=rec.get('sim_time_s'),
-                    stored_geodesic_m=ep.stored_geodesic_m)
+                    stored_geodesic_m=ep.stored_geodesic_m, success_distance=a.success_m)
                 ev = rec.get('evidence') or {}
                 mode = classify_failure(outcome, target_seen=ev.get('target_seen'),
                                         target_detected=ev.get('target_detected'),
@@ -81,7 +84,7 @@ def main(argv=None):
     out_rows.write_text(''.join(json.dumps(o.to_json()) + '\n' for o in outcomes))
     summary = summarize(outcomes)
     summary.update(trajectories=str(a.trajectories), episode_set=a.episode_set, split=a.split,
-                   agents=sorted({r.get('agent', '?') for r in records}),
+                   agents=sorted({r.get('agent', '?') for r in records}), success_m=a.success_m,
                    view_points_snapped=sum(s for s, _ in snap_counts),
                    view_points_total=sum(n for _, n in snap_counts))
     out_sum.write_text(json.dumps(summary, indent=2) + '\n')

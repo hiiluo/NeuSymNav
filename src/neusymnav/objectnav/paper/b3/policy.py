@@ -159,10 +159,14 @@ class PaperB3Policy(PaperB0Policy):
         t0 = time.perf_counter()
         feat = self.clip.embed([np.asarray(obs.observation.rgb)])
         self._last_feat = feat                           # kept for subclasses that reuse the embedding
-        score = float(self.clip.scores(feat, [sem['prompts'][self.target]])[0, 0])
+        score = self._view_score(feat)
         self.sem['embed_s'] += time.perf_counter() - t0
         self.sem['views'] += 1
         self.vmap.update(self.nav.map, self.nav.robot_xy, self.nav.yaw, score)
+
+    def _view_score(self, feat) -> float:
+        """Value of one view for the value map: similarity to the target prompt (subclasses may mix)."""
+        return float(self.clip.scores(feat, [self.cfg.semantic['prompts'][self.target]])[0, 0])
 
     @staticmethod
     def _hfov(obs) -> float:
@@ -179,6 +183,9 @@ class PaperB3Policy(PaperB0Policy):
         pick, nearest = int(np.argmin(score)), int(np.argmin(costs))
         self.sem['choices'] += 1
         self.sem['changed'] += int(pick != nearest)
+        if self.ctx is not None and self.ctx.points:          # record: did the context bonus move the pick?
+            self.ctx.choices += 1
+            self.ctx.changed += int(pick != int(np.argmin(score + self._ctx_bonus)))
         return frontiers[pick]
 
     def _frontier_scores(self, frontiers):
@@ -197,7 +204,8 @@ class PaperB3Policy(PaperB0Policy):
             self.sem['flat_unknown'] += int(len(known) < 2)       # v2 diagnostic: no value vs no spread
         score = costs - float(sem['value_weight_m']) * rel
         if self.ctx is not None:
-            score = score - np.array([self.ctx.bonus(f.xy, m.level.z_m) for f in frontiers])
+            self._ctx_bonus = np.array([self.ctx.bonus(f.xy, m.level.z_m) for f in frontiers])
+            score = score - self._ctx_bonus
         return score, costs
 
     # ---------------------------------------------------------------- endgame

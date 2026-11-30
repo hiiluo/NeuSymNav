@@ -161,8 +161,9 @@ class PaperB0Policy:
         rows = []
         extra = self.cfg.target_labels or {}
         for det in batch.detections:
+            o = projected.get(det.detection_id)
+            self._on_detection(det.raw_label, float(det.score), None if o is None else o.points_world, obs.z_m)
             if self.ctx is not None:
-                o = projected.get(det.detection_id)
                 self.ctx.add(det.raw_label, float(det.score), None if o is None else o.points_world, obs.z_m)
             goal = self.categories.goal_category(det.raw_label)
             as_label = det.raw_label
@@ -174,8 +175,9 @@ class PaperB0Policy:
                 goal = spec['goal']
                 as_label = self.categories.labels[goal][0]      # a label the memory maps to that goal
             if goal is None:
+                self._on_other_detection(observation.key.frame_index, det.raw_label, float(det.score),
+                                         None if o is None else o.points_world, obs.z_m)
                 continue
-            o = projected.get(det.detection_id)
             cid = self.memory.add(observation.key.frame_index, as_label, float(det.score),
                                   o.points_world) if o is not None else None
             if cid is not None and goal == self.target and self._wants_crop(goal):
@@ -414,6 +416,9 @@ class PaperB0Policy:
         return self._stop('confirmed_target' if not self._fallback else 'fallback_target')
 
     # ------------------------------------------------------------ hooks (B1 flags here, B3 overrides)
+    def _on_other_detection(self, frame_index: int, label: str, score: float, points_world, floor_z_m: float) -> None:
+        """A detection the candidate memory does not own (no goal category for this episode). B0: ignored."""
+
     def _exhausted_hook(self) -> bool:
         """Frontiers exhausted and no unconfirmed fallback: True when a subclass started something else."""
         return False
@@ -422,6 +427,10 @@ class PaperB0Policy:
         if self.ctx is not None:
             return self.ctx.choose(frontiers, self.nav.path_length_m, self.nav.map.level.z_m)
         return min(frontiers, key=lambda f: self.nav.path_length_m(f.cell))
+
+    def _on_detection(self, label: str, score: float, points_world, floor_z_m: float) -> None:
+        """Every detection of a new view (any class), with its projected points or None. Default: ignored
+        (passive recorders such as the L3 P2b room recorder override it; decisions never depend on it)."""
 
     def _wants_crop(self, goal: str) -> bool:
         return self.vlm is not None and goal in self.vlm.targets

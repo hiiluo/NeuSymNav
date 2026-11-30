@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "name": "nssearch-kb-v1",
+  "provenance": "Hand-written commonsense by the B4 author on 2026-11-22, BEFORE any B4 policy run; not fitted to DEV, held-out or TEST data. Room types follow contracts/room_semantics.ROOM_LABELS (minus mixed/unknown).",
+  "room_prompts": {
+    "bedroom": "a bedroom",
+    "bathroom": "a bathroom",
+    "kitchen": "a kitchen",
+    "living_room": "a living room",
+    "dining_room": "a dining room",
+    "office": "a home office",
+    "hallway": "a hallway",
+    "utility": "a laundry room"
+  },
+  "likelihood": {
+    "_doc": "L(target, room type): how likely a room of this type contains the target (not normalised over types).",
+    "bed":        {"bedroom": 0.95, "bathroom": 0.01, "kitchen": 0.01, "living_room": 0.05, "dining_room": 0.01, "office": 0.05, "hallway": 0.01, "utility": 0.02},
+    "toilet":     {"bedroom": 0.02, "bathroom": 0.95, "kitchen": 0.01, "living_room": 0.01, "dining_room": 0.01, "office": 0.01, "hallway": 0.02, "utility": 0.10},
+    "sofa":       {"bedroom": 0.15, "bathroom": 0.01, "kitchen": 0.03, "living_room": 0.90, "dining_room": 0.05, "office": 0.15, "hallway": 0.05, "utility": 0.02},
+    "tv_monitor": {"bedroom": 0.45, "bathroom": 0.02, "kitchen": 0.15, "living_room": 0.80, "dining_room": 0.10, "office": 0.70, "hallway": 0.05, "utility": 0.02},
+    "chair":      {"bedroom": 0.40, "bathroom": 0.05, "kitchen": 0.50, "living_room": 0.60, "dining_room": 0.95, "office": 0.90, "hallway": 0.15, "utility": 0.10},
+    "plant":      {"bedroom": 0.30, "bathroom": 0.20, "kitchen": 0.35, "living_room": 0.60, "dining_room": 0.45, "office": 0.35, "hallway": 0.30, "utility": 0.10}
+  },
+  "detector_recall": {
+    "_doc": "Per-view chance that a target inside the viewed room is detected; used for negative evidence (conservative, below measured paper-mode recall).",
+    "bed": 0.2, "toilet": 0.2, "sofa": 0.2, "tv_monitor": 0.15, "chair": 0.15, "plant": 0.1
+  }
+}

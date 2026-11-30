@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Phân vùng phòng online</title>
+<style>
+  @page { size: A4; margin: 13mm 13mm 13mm 13mm; }
+  :root { --ink:#1b1f24; --mute:#5b6570; --line:#c9d0d7; --warn:#9a6400; --warnb:#fdf3e1; }
+  html, body { background:#fff; }
+  body { font-family:"DejaVu Serif", serif; color:var(--ink); font-size:9.2pt; line-height:1.38; margin:0; }
+  h1 { font-size:14.5pt; text-align:center; margin:0 0 2px; line-height:1.25; }
+  .sub { text-align:center; color:var(--mute); font-size:8.6pt; margin-bottom:7px; }
+  .abs { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:5px 4px; margin:0 0 7px; font-size:8.8pt; }
+  .abs b { font-variant:small-caps; }
+  h2 { font-size:10.2pt; margin:8px 0 3px; font-family:"DejaVu Sans", sans-serif; break-after:avoid; }
+  .cols { column-count:2; column-gap:7mm; }
+  .cols p, .cols ul, .cols ol { margin:0 0 5px; }
+  ul, ol { padding-left:16px; } li { margin:1px 0; }
+  figure { margin:2px 0 6px; break-inside:avoid; }
+  figure img { width:100%; display:block; }
+  figcaption { font-size:8.2pt; color:var(--mute); margin-top:2px; }
+  figcaption b { color:var(--ink); }
+  table { border-collapse:collapse; width:100%; font-size:8.1pt; margin:3px 0 5px; break-inside:avoid; }
+  th, td { border-bottom:1px solid var(--line); padding:2px 3px; text-align:left; vertical-align:top; }
+  th { border-top:1.2px solid var(--ink); border-bottom:1px solid var(--ink); font-family:"DejaVu Sans", sans-serif; font-size:7.7pt; }
+  tr:last-child td { border-bottom:1.2px solid var(--ink); }
+  .box { background:var(--warnb); border-left:3px solid var(--warn); padding:4px 6px; margin:4px 0 6px; break-inside:avoid; font-size:8.7pt; }
+  code { font-family:"DejaVu Sans Mono", monospace; font-size:8pt; }
+  svg text { font-family:"DejaVu Sans", sans-serif; }
+</style>
+</head>
+<body>
+
+<h1>Phân vùng phòng online và chấm loại phòng<br>trong NeuSymNav-L3: luồng dữ liệu</h1>
+<div class="sub">30/11/2026 · code: <code>paper/b4/rooms.py</code>, <code>l3/p2b.py</code>, <code>room_type_v3_core.py</code> (worktree <code>kiet/l3</code>)</div>
+
+<div class="abs"><b>Tóm tắt.</b> HOV-SG gốc chia phòng <i>offline</i> trên point cloud của cả nhà. Ta chỉ mượn thuật toán chia
+phòng của nó và chạy <i>online</i>:
+<ul style="margin:2px 0 0">
+<li>mỗi view cộng dồn hai histogram độ cao;</li>
+<li>cứ 5 view chia phòng lại trên vùng đã thấy;</li>
+<li>ID phòng được giữ qua các lần chia nhờ ghép IoU.</li>
+</ul>
+ID phòng là <b>thuần hình học</b>. Loại phòng do classifier v3 chấm riêng, trên các vật detector thấy trong từng phòng. Hai
+nhánh gặp nhau ở <b>lưới nhãn phòng</b>.</div>
+
+<figure>
+<svg viewBox="0 0 760 214" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker></defs>
+  <style>
+    .bx{stroke:#1b1f24;stroke-width:1} .g{fill:#e8f0f8} .o{fill:#e6f4ec} .j{fill:#fdf3e1} .u{fill:#f1f3f5}
+    .h{font-size:10px;font-weight:bold} .s{font-size:8.6px} .m{font-size:8px;fill:#5b6570}
+    .ln{stroke:#1b1f24;stroke-width:1;fill:none;marker-end:url(#ar)} .lab{font-size:8.5px;fill:#5b6570;font-style:italic}
+  </style>
+  <text x="4" y="12" class="lab">Nhánh hình học: mỗi view (A), mỗi 5 view (B)</text>
+  <rect x="4" y="18" width="96" height="48" rx="4" class="bx g"/>
+  <text x="52" y="33" class="h" text-anchor="middle">Depth</text>
+  <text x="52" y="46" class="s" text-anchor="middle">stride 4, ≤ 5 m</text>
+  <text x="52" y="58" class="m" text-anchor="middle">~120×160 điểm</text>
+  <rect x="116" y="18" width="104" height="48" rx="4" class="bx g"/>
+  <text x="168" y="33" class="h" text-anchor="middle">Điểm 3D thế giới</text>
+  <text x="168" y="46" class="s" text-anchor="middle">K, T_world_camera</text>
+  <text x="168" y="58" class="m" text-anchor="middle">rel = z − z_đế</text>
+  <rect x="236" y="18" width="130" height="48" rx="4" class="bx g"/>
+  <text x="301" y="33" class="h" text-anchor="middle">2 histogram, ô 5 cm</text>
+  <text x="301" y="46" class="s" text-anchor="middle">full: −0,3 &lt; rel &lt; 2,3</text>
+  <text x="301" y="58" class="s" text-anchor="middle">wall: 1,5 ≤ rel &lt; 2,2</text>
+  <rect x="382" y="18" width="200" height="48" rx="4" class="bx g"/>
+  <text x="482" y="33" class="h" text-anchor="middle">Chia phòng HOV-SG (mỗi 5 view)</text>
+  <text x="482" y="46" class="s" text-anchor="middle">tường → bản đồ chặn → khoảng cách</text>
+  <text x="482" y="58" class="s" text-anchor="middle">→ hạt (Otsu) → loang đều</text>
+  <rect x="598" y="18" width="158" height="48" rx="4" class="bx g"/>
+  <text x="677" y="33" class="h" text-anchor="middle">Lưới nhãn phòng</text>
+  <text x="677" y="46" class="s" text-anchor="middle">ID giữ qua lần chia (IoU ≥ 0,3)</text>
+  <text x="677" y="58" class="m" text-anchor="middle">ID hình học, không mang nhãn</text>
+
+  <text x="4" y="86" class="lab">Nhánh vật: mỗi view</text>
+  <rect x="4" y="92" width="96" height="48" rx="4" class="bx o"/>
+  <text x="52" y="107" class="h" text-anchor="middle">RGB</text>
+  <text x="52" y="120" class="s" text-anchor="middle">640×480</text>
+  <rect x="116" y="92" width="104" height="48" rx="4" class="bx o"/>
+  <text x="168" y="107" class="h" text-anchor="middle">YOLOE 59 lớp</text>
+  <text x="168" y="120" class="s" text-anchor="middle">mask mọi vật</text>
+  <rect x="236" y="92" width="130" height="48" rx="4" class="bx o"/>
+  <text x="301" y="107" class="h" text-anchor="middle">Mask → điểm 3D</text>
+  <text x="301" y="120" class="s" text-anchor="middle">tâm xy = trung vị</text>
+  <rect x="382" y="92" width="200" height="48" rx="4" class="bx o"/>
+  <text x="482" y="107" class="h" text-anchor="middle">ObjectLayer (gộp lần thấy)</text>
+  <text x="482" y="120" class="s" text-anchor="middle">cùng nhãn, ≤ 0,6 m, cùng tầng</text>
+  <text x="482" y="132" class="m" text-anchor="middle">score ≥ 0,35</text>
+
+  <text x="4" y="160" class="lab">Ghép và chấm (C)</text>
+  <rect x="236" y="166" width="190" height="44" rx="4" class="bx j"/>
+  <text x="331" y="181" class="h" text-anchor="middle">Mỗi phòng r: vật + hình dạng</text>
+  <text x="331" y="194" class="s" text-anchor="middle">vật có tâm trong r (hoặc ≤ 0,5 m)</text>
+  <text x="331" y="205" class="s" text-anchor="middle">diện tích, độ thon (PCA ô sàn)</text>
+  <rect x="442" y="166" width="140" height="44" rx="4" class="bx j"/>
+  <text x="512" y="181" class="h" text-anchor="middle">Classifier v3</text>
+  <text x="512" y="194" class="s" text-anchor="middle">P(t | r), mỗi chức năng</text>
+  <text x="512" y="205" class="s" text-anchor="middle">→ chấp nhận / hoãn / loại</text>
+  <rect x="598" y="150" width="158" height="28" rx="4" class="bx u"/>
+  <text x="677" y="168" class="s" text-anchor="middle">P2b: offline trên snapshot</text>
+  <rect x="598" y="184" width="158" height="28" rx="4" class="bx u"/>
+  <text x="677" y="202" class="s" text-anchor="middle">L3b: online, in_room(ứng viên)</text>
+
+  <path d="M100,42 L116,42" class="ln"/><path d="M220,42 L236,42" class="ln"/><path d="M366,42 L382,42" class="ln"/>
+  <path d="M582,42 L598,42" class="ln"/>
+  <path d="M100,116 L116,116" class="ln"/><path d="M220,116 L236,116" class="ln"/><path d="M366,116 L382,116" class="ln"/>
+  <path d="M677,66 L677,80 L331,80 L331,166" class="ln"/>
+  <path d="M482,140 L482,152 L360,152 L360,166" class="ln"/>
+  <path d="M426,188 L442,188" class="ln"/>
+  <path d="M582,182 L598,166" class="ln"/><path d="M582,194 L598,198" class="ln"/>
+</svg>
+<figcaption><b>Hình 1.</b> Hai nhánh chạy song song trên mỗi view và gặp nhau ở lưới nhãn phòng. Không bước nào đọc GT.</figcaption>
+</figure>
+
+<figure>
+<img src="L3-room-pipeline-steps.svg">
+<figcaption><b>Hình 2.</b> Các bước của <code>rooms.py</code> (bản đã sửa) chạy thật trên một căn nhà tổng hợp: phòng ngủ
+4×4 m, phòng khách 6×4 m, hành lang 10×1,5 m, cửa rộng 1 m. Hàng trên: bản đồ dở dang, mới thấy x ≤ 5,5 m. Hàng dưới: bản
+đồ đầy đủ. ID 1/2/3 được giữ khi bản đồ lớn dần; phòng khách (ID 3) lớn lên mà không đổi ID.</figcaption>
+</figure>
+
+<div class="cols">
+
+<h2>(A) Mỗi view: depth → điểm 3D → histogram</h2>
+<ol>
+<li>Lấy depth thưa (mỗi 4 pixel), bỏ điểm xa hơn 5 m.</li>
+<li>Chiếu ngược mỗi pixel thành điểm 3D trong frame thế giới (z hướng lên) bằng K và pose.</li>
+<li>Tính độ cao so với đế robot, <code>rel = z − z_đế</code>, rồi cộng vào một ô 5 cm:
+  <ul><li><b>full</b> (đã thấy): −0,3 m &lt; rel &lt; 2,3 m;</li>
+  <li><b>wall</b> (tường): 1,5 m ≤ rel &lt; 2,2 m. Ở độ cao này hầu như chỉ còn tường.</li></ul></li>
+</ol>
+<p>Hai histogram chỉ cộng dồn, nên mỗi frame rất rẻ. Điểm thấp hơn đế 0,3 m (tầng dưới) bị bỏ.</p>
+
+<h2>(B) Mỗi 5 view: chia phòng</h2>
+<p>Chỉ chạy trên khung bao của vùng đã thấy, gộp ô thành 10 cm.</p>
+<ol>
+<li><b>Tường:</b> ô có ≥ 2 điểm trong dải tường, rồi closing.</li>
+<li><b>Biên trong:</b> làm mờ và closing <i>full</i>, rồi lấp lỗ.</li>
+<li><b>Bản đồ chặn</b> = tường ∪ ngoài vùng đã thấy.</li>
+<li><b>Hạt giống:</b> distance transform trên phần không bị chặn. Giữa phòng có giá trị cao, cửa có giá trị thấp. Làm mờ
+  theo x, lấy ngưỡng Otsu; bỏ hạt nhỏ hơn 0,5×0,5 m.</li>
+<li><b>Loang:</b> mỗi hạt lan đều ra từng vòng trên sàn, nên mỗi ô sàn thuộc về hạt gần nhất đi được tới mà không qua
+  tường. Cửa hẹp thành ranh giới.</li>
+</ol>
+<p><b>Giữ ID:</b> so mỗi phòng mới với phòng cũ theo IoU ô sàn, ghép tham lam từ IoU lớn nhất. IoU ≥ 0,3 thì phòng mới
+<i>kế thừa ID cũ</i>; nếu không thì nhận ID mới.</p>
+
+<div class="box"><b>Lỗi đã sửa (30/11).</b> Bản chép từ B4 loang bằng <code>scipy.ndimage.watershed_ift</code>. Hàm này
+không loang đều trên mặt phẳng, mà bản đồ tường / sàn của ta toàn mặt phẳng: trên hành lang 20 ô, một hạt chiếm 19 ô.
+Hình 3 bên dưới so sánh trước và sau khi sửa.
+<ul style="margin:2px 0 0">
+<li><b>Sửa:</b> loang đều từng vòng 4 láng giềng, tương đương <code>cv2.watershed</code> của HOV-SG gốc. Tuỳ chọn
+<code>flood='ift'</code> giữ lại hành vi cũ để chạy lại B4.</li>
+<li><b>Kiểm:</b> 4 test mới; 18/18 test pass.</li>
+<li><b>Chi phí:</b> sau tối ưu (BFS theo frontier), trên 167 tập cổng A: trung vị 17,8 ms, p95 38,6 ms (B4 gốc 13,7 / 28,7).</li>
+</ul></div>
+
+<figure>
+<img src="L3-room-pipeline-compare.svg">
+<figcaption><b>Hình 3.</b> Cùng một bản đồ. Diện tích thật: phòng ngủ 16 m², phòng khách 24 m², hành lang 15 m². Dải
+khoảng 0,3 m ngoài tường ngoài là hiệu ứng làm mờ ở bước 2, có cả trong HOV-SG gốc.</figcaption>
+</figure>
+
+<h2>(C) Ghép: phòng + vật → v3</h2>
+<p><b>Nhánh vật.</b> YOLOE thấy vật nào thì lấy mask của vật đó, chiếu thành điểm 3D, rồi lấy tâm xy là trung vị các điểm.
+ObjectLayer gộp các lần thấy cùng một vật.</p>
+<p><b>Mỗi phòng r:</b></p>
+<ul>
+<li><b>Vật của r:</b> các vật có tâm rơi vào ô thuộc r. Nếu tâm rơi vào ô trống, lấy ID phổ biến nhất trong bán kính 0,5 m.</li>
+<li><b>Hình dạng:</b> diện tích = số ô × diện tích một ô; độ thon = dài / rộng theo hai trục chính của các ô.</li>
+<li><b>v3:</b> tên vật → nhãn KB (mỗi nhãn tính một lần); luật quan hệ tính trên tâm vật; luật hall dùng diện tích và độ
+  thon; thêm các luật loại trừ E1–E4. Kết quả là P(t|r) và quyết định A/D/R.</li>
+</ul>
+
+<h2>Khi nào (C) chạy</h2>
+<table>
+<tr><th></th><th>P2b (đã code)</th><th>L3b (thiết kế)</th></tr>
+<tr><td>chạy</td><td>offline, sau tập</td><td>online, khi gặp ứng viên</td></tr>
+<tr><td>đầu vào</td><td>snapshot mỗi 25 view và ở cuối: lưới phòng, vật</td><td><code>room_at(tâm ứng viên)</code> rồi chấm đúng phòng đó (có cache)</td></tr>
+<tr><td>đầu ra</td><td>3 tầng so với GT</td><td>A/D/R → <code>in_room</code></td></tr>
+</table>
+
+<h2>Những chỗ dễ sai</h2>
+<table>
+<tr><th>Bước</th><th>Lỗi</th><th>Ảnh hưởng tới v3</th></tr>
+<tr><td>(A) dải 1,5–2,2 m</td><td>tủ cao, kệ bị tính là tường</td><td>phòng bị chia thừa</td></tr>
+<tr><td>(B) bản đồ dở dang</td><td>chưa thấy vách nên hai phòng gộp; phòng bị cắt</td><td>lẫn vật phòng khác; diện tích và độ thon sai</td></tr>
+<tr><td>(B) phòng mở</td><td>bếp + phòng khách thành một vùng</td><td>chấp nhận cả hai loại, hoặc hoãn</td></tr>
+<tr><td>(B) bước 2</td><td>dải 0,3 m ngoài tường</td><td>diện tích hơi lớn</td></tr>
+<tr><td>(C) tâm vật sát vách</td><td>vật gán sang phòng bên</td><td>bằng chứng sai phòng</td></tr>
+</table>
+<p>P2b tách các lỗi này: tầng (ii) dùng vật detector trên region GT, tầng (iii) dùng vật detector trên phòng của ta. Chênh
+lệch giữa hai tầng là phần do (A)+(B).</p>
+
+</div>
+</body>
+</html>

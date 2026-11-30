@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>NeuSymNav L3 — kiến trúc</title>
+<style>
+  @page { size: A4; margin: 14mm 13mm 14mm 13mm; }
+  :root { --ink:#1b1f24; --mute:#5b6570; --line:#c9d0d7; --done:#1f7a4d; --doneb:#e6f4ec; --des:#9a6400; --desb:#fdf3e1;
+          --plan:#5b6570; --planb:#f1f3f5; --gt:#b3261e; --gtb:#fbeceb; --acc:#24527a; --accb:#e8f0f8; }
+  html, body { background:#fff; }
+  body { font-family: "DejaVu Serif", "Noto Serif", serif; color:var(--ink); font-size:9.3pt; line-height:1.38; margin:0; }
+  h1 { font-size:15pt; text-align:center; margin:0 0 2px; line-height:1.25; }
+  .sub { text-align:center; color:var(--mute); font-size:8.8pt; margin-bottom:8px; }
+  .abs { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:6px 4px; margin:0 0 8px; font-size:8.9pt; }
+  .abs b { font-variant:small-caps; }
+  h2 { font-size:10.5pt; margin:9px 0 3px; font-family:"DejaVu Sans", sans-serif; break-after:avoid; }
+  .cols { column-count:2; column-gap:7mm; }
+  .cols p, .cols ul { margin:0 0 5px; }
+  ul { padding-left:15px; } li { margin:1px 0; }
+  figure { margin:2px 0 6px; break-inside:avoid; }
+  figcaption { font-size:8.3pt; color:var(--mute); margin-top:3px; }
+  figcaption b { color:var(--ink); }
+  table { border-collapse:collapse; width:100%; font-size:8.2pt; margin:3px 0 5px; break-inside:avoid; }
+  th, td { border-bottom:1px solid var(--line); padding:2px 3px; text-align:left; vertical-align:top; }
+  th { border-top:1.2px solid var(--ink); border-bottom:1px solid var(--ink); font-family:"DejaVu Sans", sans-serif; font-size:7.8pt; }
+  tr:last-child td { border-bottom:1.2px solid var(--ink); }
+  .eq { text-align:center; margin:4px 0; font-size:9.4pt; }
+  .tag { font-family:"DejaVu Sans", sans-serif; font-size:7pt; padding:0 3px; border-radius:2px; white-space:nowrap; }
+  .t-done { background:var(--doneb); color:var(--done); } .t-des { background:var(--desb); color:var(--des); }
+  .t-plan { background:var(--planb); color:var(--plan); } .t-gt { background:var(--gtb); color:var(--gt); }
+  .algo { border-top:1.2px solid var(--ink); border-bottom:1.2px solid var(--ink); padding:3px 4px; font-family:"DejaVu Sans", sans-serif;
+          font-size:7.8pt; tab-size:2; line-height:1.35; white-space:pre; break-inside:avoid; margin:3px 0 6px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .pb { break-before:page; }
+  svg text { font-family:"DejaVu Sans", sans-serif; }
+</style>
+</head>
+<body>
+
+<h1>NeuSymNav-L3: tìm vật theo lệnh có phạm vi phòng<br>bằng đồ thị cảnh và luật symbolic</h1>
+<div class="sub">Tóm tắt kiến trúc · trạng thái 30/11/2026 · worktree <code>kiet/l3</code> (chưa commit)</div>
+
+<div class="abs"><b>Tóm tắt.</b> L3 mở rộng skill <code>Find</code> (L1 ObjectNav, L2 quan hệ instance) sang lệnh
+<i>"tìm X trong phòng T"</i>. Robot chỉ dùng RGB-D và pose. Nó dựng dần một đồ thị cảnh gồm vùng phòng hình học
+(HOV-SG), vật từ detector và ứng viên mục tiêu. Một <b>classifier loại phòng viết tay</b> (v3) cho mỗi phòng một xác suất
+theo từng chức năng, kèm quyết định ba nhánh <i>chấp nhận / hoãn / loại</i>, và dùng làm predicate <code>in_room</code>
+trong luật STOP của Find. Nhãn GT chỉ phục vụ evaluator offline.</div>
+
+<figure>
+<svg viewBox="0 0 760 330" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1b1f24"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7d8790"/></marker>
+  </defs>
+  <style>
+    .bx{stroke:#1b1f24;stroke-width:1}
+    .done{fill:#e6f4ec} .des{fill:#fdf3e1} .plan{fill:#f1f3f5;stroke-dasharray:4 3} .gt{fill:#fbeceb;stroke:#b3261e}
+    .h{font-size:10.5px;font-weight:bold} .s{font-size:8.8px;fill:#1b1f24} .m{font-size:8.2px;fill:#5b6570}
+    .ln{stroke:#1b1f24;stroke-width:1;fill:none;marker-end:url(#ar)}
+    .lg{stroke:#7d8790;stroke-width:1;fill:none;stroke-dasharray:4 3;marker-end:url(#ag)}
+    .grp{fill:none;stroke:#9aa4ae;stroke-dasharray:2 3}
+    .gl{font-size:9px;fill:#5b6570;font-style:italic}
+  </style>
+  <text x="62" y="13" class="gl" text-anchor="middle">Đầu vào</text>
+  <text x="222" y="13" class="gl" text-anchor="middle">Perception</text>
+  <text x="400" y="13" class="gl" text-anchor="middle">Đồ thị cảnh (một owner mỗi lớp)</text>
+  <text x="636" y="13" class="gl" text-anchor="middle">Suy luận symbolic → hành động</text>
+
+  <!-- inputs -->
+  <rect x="8" y="22" width="110" height="50" rx="4" class="bx done"/>
+  <text x="63" y="38" class="h" text-anchor="middle">Lệnh</text>
+  <text x="63" y="52" class="s" text-anchor="middle">"tìm couch trong</text>
+  <text x="63" y="63" class="s" text-anchor="middle">Living room"</text>
+  <rect x="8" y="88" width="110" height="56" rx="4" class="bx plan"/>
+  <text x="63" y="104" class="h" text-anchor="middle">Parser</text>
+  <text x="63" y="117" class="s" text-anchor="middle">TargetSpec{X,</text>
+  <text x="63" y="128" class="s" text-anchor="middle">near, scope = T}</text>
+  <text x="63" y="139" class="m" text-anchor="middle">hiện: bảng ánh xạ</text>
+  <rect x="8" y="168" width="110" height="50" rx="4" class="bx done"/>
+  <text x="63" y="185" class="h" text-anchor="middle">Cảm biến sim</text>
+  <text x="63" y="198" class="s" text-anchor="middle">RGB-D 640×480</text>
+  <text x="63" y="209" class="s" text-anchor="middle">+ pose</text>
+
+  <!-- perception -->
+  <rect x="150" y="22" width="144" height="50" rx="4" class="bx done"/>
+  <text x="222" y="38" class="h" text-anchor="middle">YOLOE (59 lớp)</text>
+  <text x="222" y="52" class="s" text-anchor="middle">mask → điểm 3D</text>
+  <text x="222" y="63" class="m" text-anchor="middle">mọi lớp, không chỉ X</text>
+  <rect x="150" y="98" width="144" height="50" rx="4" class="bx done"/>
+  <text x="222" y="114" class="h" text-anchor="middle">SigLIP2</text>
+  <text x="222" y="128" class="s" text-anchor="middle">ảnh ↔ "a sofa"</text>
+  <text x="222" y="139" class="m" text-anchor="middle">→ value map</text>
+  <rect x="150" y="172" width="144" height="46" rx="4" class="bx done"/>
+  <text x="222" y="189" class="h" text-anchor="middle">Depth → điểm 3D</text>
+  <text x="222" y="203" class="s" text-anchor="middle">theo từng tầng</text>
+
+  <!-- scene graph -->
+  <rect x="318" y="20" width="166" height="262" rx="6" class="grp"/>
+  <rect x="326" y="28" width="150" height="40" rx="4" class="bx done"/>
+  <text x="401" y="44" class="h" text-anchor="middle">CandidateMemory</text>
+  <text x="401" y="58" class="s" text-anchor="middle">ứng viên lớp X</text>
+  <rect x="326" y="76" width="150" height="40" rx="4" class="bx done"/>
+  <text x="401" y="92" class="h" text-anchor="middle">ContextObjects</text>
+  <text x="401" y="106" class="s" text-anchor="middle">các vật khác</text>
+  <rect x="326" y="132" width="150" height="48" rx="4" class="bx done"/>
+  <text x="401" y="148" class="h" text-anchor="middle">Vùng phòng (HOV-SG)</text>
+  <text x="401" y="161" class="s" text-anchor="middle">ID hình học,</text>
+  <text x="401" y="172" class="m" text-anchor="middle">không mang nhãn loại</text>
+  <rect x="326" y="188" width="150" height="38" rx="4" class="bx done"/>
+  <text x="401" y="204" class="h" text-anchor="middle">Bản đồ + frontier</text>
+  <text x="401" y="217" class="s" text-anchor="middle">unknown ≠ free</text>
+  <rect x="326" y="236" width="150" height="38" rx="4" class="bx plan"/>
+  <text x="401" y="252" class="h" text-anchor="middle">Backend 3DSG khác</text>
+  <text x="401" y="265" class="m" text-anchor="middle">so sánh sau L3b</text>
+
+  <!-- reasoning -->
+  <rect x="512" y="22" width="244" height="66" rx="4" class="bx done"/>
+  <text x="634" y="38" class="h" text-anchor="middle">Room classifier v3 (luật viết tay)</text>
+  <text x="634" y="52" class="s" text-anchor="middle">S_t(r) = Σw⁺ + ΣλR + ΣγG − ΣηE</text>
+  <text x="634" y="65" class="s" text-anchor="middle">P(t|r) = σ(b + S_t), mỗi chức năng riêng</text>
+  <text x="634" y="78" class="s" text-anchor="middle">≥0,5 chấp nhận · 0,1–0,5 hoãn · &lt;0,1 loại</text>
+  <rect x="512" y="104" width="118" height="46" rx="4" class="bx done"/>
+  <text x="571" y="120" class="h" text-anchor="middle">near(Y)</text>
+  <text x="571" y="134" class="s" text-anchor="middle">predicate L2</text>
+  <rect x="638" y="104" width="118" height="46" rx="4" class="bx des"/>
+  <text x="697" y="120" class="h" text-anchor="middle">in_room(T)</text>
+  <text x="697" y="134" class="s" text-anchor="middle">A / D / R →</text>
+  <text x="697" y="145" class="s" text-anchor="middle">accept / pending / reject</text>
+  <rect x="512" y="170" width="244" height="62" rx="4" class="bx done"/>
+  <text x="634" y="186" class="h" text-anchor="middle">Skill Find (B3 v5 → v2g)</text>
+  <text x="634" y="200" class="s" text-anchor="middle">khám phá: frontier = đường đi − value map</text>
+  <text x="634" y="213" class="s" text-anchor="middle">STOP khi mọi predicate accept</text>
+  <text x="634" y="226" class="s" text-anchor="middle">hoãn · revival · settle (bước 300)</text>
+  <rect x="590" y="250" width="88" height="26" rx="4" class="bx done"/>
+  <text x="634" y="267" class="h" text-anchor="middle">Hành động</text>
+
+  <!-- evaluator -->
+  <rect x="8" y="250" width="286" height="58" rx="4" class="bx gt"/>
+  <text x="151" y="266" class="h" text-anchor="middle" fill="#b3261e">Evaluator offline (chỉ nó đọc GT)</text>
+  <text x="151" y="280" class="s" text-anchor="middle">nhãn region LangMap/MP3D, footprint sàn</text>
+  <text x="151" y="292" class="s" text-anchor="middle">P2a'' oracle · P2b 3 tầng (GT/detector/HOV-SG)</text>
+  <text x="151" y="303" class="s" text-anchor="middle">SR, SPL, thắng–thua theo cặp</text>
+
+  <!-- arrows -->
+  <path d="M63,72 L63,88" class="ln"/>
+  <path d="M118,193 C134,193 134,47 150,47" class="ln"/>
+  <path d="M118,193 C134,193 134,123 150,123" class="ln"/>
+  <path d="M118,193 L150,195" class="ln"/>
+  <path d="M294,44 L326,46" class="ln"/>
+  <path d="M294,56 C310,56 310,96 326,96" class="ln"/>
+  <path d="M294,190 C310,190 310,156 326,156" class="ln"/>
+  <path d="M294,200 L326,207" class="ln"/>
+  <path d="M294,124 C420,124 420,124 490,124 C505,124 500,178 512,182" class="ln" style="stroke:#7d8790"/>
+  <path d="M476,48 L512,48" class="ln"/>
+  <path d="M476,96 C494,96 494,62 512,62" class="ln"/>
+  <path d="M476,156 C496,156 496,78 512,78" class="ln"/>
+  <path d="M476,90 C494,90 494,127 512,127" class="ln"/>
+  <path d="M697,88 L697,104" class="ln"/>
+  <path d="M571,150 L571,170" class="ln"/>
+  <path d="M697,150 L697,170" class="ln"/>
+  <path d="M476,207 L512,207" class="ln"/>
+  <path d="M634,232 L634,250" class="ln"/>
+  <path d="M8,116 L3,116 L3,236 L308,236 L308,290 L500,290 L500,95 L650,95 L650,104" class="lg"/>
+  <text x="404" y="301" class="m" text-anchor="middle">scope = T (đứt nét: chưa code)</text>
+
+  <!-- legend -->
+  <rect x="512" y="292" width="12" height="9" class="bx done"/><text x="528" y="300" class="m">code + kiểm</text>
+  <rect x="590" y="292" width="12" height="9" class="bx des"/><text x="606" y="300" class="m">đã thiết kế</text>
+  <rect x="668" y="292" width="12" height="9" class="bx plan"/><text x="684" y="300" class="m">kế hoạch</text>
+  <rect x="512" y="308" width="12" height="9" class="bx gt"/><text x="528" y="316" class="m">chỉ evaluator, không vào runtime</text>
+</svg>
+<figcaption><b>Hình 1.</b> Kiến trúc L3. Mũi tên đen là luồng runtime; robot không bao giờ đọc GT (khối đỏ). Mỗi lớp của đồ
+thị cảnh có đúng một owner cấp ID. Nhãn loại phòng là kết quả của v3, không gắn vào ID vùng.</figcaption>
+</figure>
+
+<div class="cols">
+
+<h2>1. Ba tầng nhiệm vụ</h2>
+<table>
+<tr><th>Tầng</th><th>Lệnh</th><th>Cơ chế thêm</th><th>Trạng thái</th></tr>
+<tr><td>L1</td><td>tìm X (ObjectNav)</td><td>B3 v5: YOLOE + value map SigLIP</td><td><span class="tag t-done">val1000 SR 64,9 %</span></td></tr>
+<tr><td>L2</td><td>tìm X gần Y</td><td>predicate <code>near</code>, hoãn/revival, settle</td><td><span class="tag t-done">v2g khoá; test840 đang chạy</span></td></tr>
+<tr><td>L3b</td><td>tìm X trong phòng T</td><td>v3 + <code>in_room</code></td><td><span class="tag t-des">thiết kế</span></td></tr>
+<tr><td>L3a/c</td><td>chuỗi / nhiều mục tiêu</td><td>Program, executor, <code>Goto</code></td><td><span class="tag t-plan">kế hoạch</span></td></tr>
+</table>
+
+<h2>2. Classifier loại phòng v3</h2>
+<p>Mỗi vùng <i>r</i> và chức năng <i>t</i> ∈ {bedroom, bathroom, kitchen, living, dining, office, hallway, utility}:</p>
+<div class="eq"><i>S<sub>t</sub>(r)</i> = Σ<sub><i>o</i>∈<i>O</i><sub>uniq</sub></sub> <i>w</i><sup>+</sup><sub><i>t,o</i></sub>
+ + Σ λ<sub><i>j</i></sub><i>R<sub>j</sub></i> + Σ γ<sub><i>k</i></sub><i>G<sub>k</sub></i>
+ − Σ η<sub><i>m</i></sub><i>E<sub>m</sub></i><br><i>P</i>(<i>t</i>|<i>r</i>) = σ(<i>b</i> + <i>S<sub>t</sub></i>), &nbsp;<i>b</i> = log(1/7)</div>
+<ul>
+<li><b>Vật:</b> <i>w</i><sup>+</sup> = max(0, LLR của KB v2). Mỗi nhãn chỉ tính <b>một lần</b>; không vật nào thành bằng chứng âm.</li>
+<li><b>Quan hệ</b> <i>R</i>: bàn làm việc–ghế (office), bàn + ≥ 3 ghế (dining), máy giặt–máy sấy (utility).</li>
+<li><b>Hình học</b> <i>G</i>, cho hall: phòng thon, mật độ vật KB thấp, có cầu thang.</li>
+<li><b>Loại trừ</b> <i>E</i>, danh sách đóng E1–E4. Ví dụ có giường thì trừ office/living/dining/kitchen.</li>
+<li><b>Ba nhánh:</b> thiếu bằng chứng thì <i>hoãn</i>, không loại. Chi phí chỉ đếm khi <i>loại</i>.</li>
+</ul>
+<table>
+<tr><th>MP3D eval, 29 scan (một lần)</th><th class="num">v2</th><th class="num">v3</th></tr>
+<tr><td>đích đúng bị loại nhầm / task</td><td class="num">0,247</td><td class="num"><b>0,017</b></td></tr>
+<tr><td>hit / hit-hoặc-hoãn</td><td class="num">0,826 / 0,826</td><td class="num">0,801 / <b>0,985</b></td></tr>
+<tr><td>chấp nhận nhầm nhiễu</td><td class="num">0,226</td><td class="num"><b>0,175</b></td></tr>
+<tr><td>M1 top-1 · ECE</td><td class="num">0,841 · 0,065</td><td class="num"><b>0,854</b> · 0,092</td></tr>
+</table>
+<p style="font-size:8.3pt;color:var(--mute)">Theo đăng ký trước: FAIL (G-hit thiếu 0,005, do ngưỡng chấp nhận 0,5 chặt hơn
+0,3 của v2); 4/5 cổng đạt.</p>
+
+<h2>3. Find với <code>in_room</code> (L3b)</h2>
+<div class="algo">for mỗi bước:
+  quan sát → cập nhật vật, ứng viên, vùng (HOV-SG)
+  if gặp ứng viên c của lớp X:
+    r ← phòng chứa c;  N ← vật ≤ 2,5 m quanh c và cùng r
+    d ← v3(N, hình(r))[T]
+    A: STOP nếu mọi predicate accept
+    D: hoãn c, khám phá tiếp; revival khi r → A
+    R: bỏ c khỏi pool (chấm lại khi thấy thêm)
+  if bước ≥ 300 hoặc hết frontier:
+    settle: accept &gt; pending (theo P) &gt; gần nhất
+    chỉ còn reject → dừng ở P cao nhất</div>
+<p><b>Bằng chứng (chốt 30/11):</b> vật trong 2,5 m quanh ứng viên ∩ cùng phòng HOV-SG. Trên dev, vật GT: chấp nhận nhầm nhiễu 0,088, so với 0,290 khi chấm cả phòng (HOV-SG gộp khoảng 29 % cặp phòng).</p>
+<p><b>Dư địa (B1, tập 6 lớp):</b> 50,5 % task test có vật cùng loại ở phòng <i>khác loại</i>. Với 33,7 % task, vật gần
+điểm xuất phát nhất là vật nhiễu.</p>
+
+<h2>4. Đánh giá và lộ trình</h2>
+<table>
+<tr><th>Bước</th><th>Câu hỏi</th><th>Trạng thái</th></tr>
+<tr><td>P2a''</td><td>v3 trên vật GT</td><td><span class="tag t-done">xong, FAIL 4/5</span></td></tr>
+<tr><td>P2b</td><td>v3 trên perception thật; 3 tầng</td><td><span class="tag t-done">code xong</span> chờ sim</td></tr>
+<tr><td>L3b</td><td>SR có <code>in_room</code> so với không</td><td><span class="tag t-des">thiết kế</span></td></tr>
+<tr><td>3DSG</td><td>thay backend vùng, giữ nguyên v3</td><td><span class="tag t-plan">sau L3b</span></td></tr>
+</table>
+<ul>
+<li><b>Dữ liệu:</b> LangMap room-level, giới hạn 6 lớp của Find; dev 40 để bắt lỗi; <b>test 205 là cổng</b>, đo một
+lần, báo kèm thắng/thua theo cặp.</li>
+<li><b>Cổng P2b</b> (tầng iii, test): cost ≤ 0,10, hit-hoặc-hoãn ≥ 0,90, chấp nhận nhầm nhiễu ≤ 0,20, ECE ≤ 0,12.</li>
+<li><b>Giới hạn:</b> nhãn test LangMap đã dùng khi thiết kế v3 (nhiễm). Hall còn yếu và MP3D không có portal. Phía ngôn
+ngữ mới chỉ có bảng ánh xạ tên phòng.</li>
+</ul>
+
+</div>
+</body>
+</html>

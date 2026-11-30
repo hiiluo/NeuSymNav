@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "name": "find-iin-v2gs400",
+  "description": "find skill on InstanceNav text goals: B3 v5 settings unchanged plus find {parse iin_text: every taxonomy label of the surroundings text as near(anchor, 0.5 m); score = relations satisfied; stop at a full match, settle on the best-scoring deferred candidate from step 300 or when frontiers run out}. near_m 0.5 from the oracle anchor study on L2 DEV (journal L2, 26/11); settle_step 300 is a prior, not tuned. No attribute scorer yet. + find.level_guard_m 0.3 (28/11): settle before the robot base moves > 0.3 m in height from a deferred candidate, settle only on candidates of the current map level (dev160 v1: 17 episodes with a deferral then a level change, 5 ended with no STOP). 0.3 m < the map level_change 0.5 m, a prior, not tuned. + find.settle_step 400 (28/11): dev160 v1 analysis: 16 wrong-instance episodes settled at step 300 before the goal was ever a candidate; 400 is a single prior, not a sweep.",
+  "detection_rule": "configs/objectnav/b0-detection-v1.json",
+  "mapping": "configs/objectnav/goal-categories-v1.json",
+  "detector_profile": "configs/demo-00806.hydra-tour-slm.experimental.local.json",
+  "stop_distance_m": 0.4,
+  "far_stop_distance_m": 0.9,
+  "aim_margin_m": 0.1,
+  "spin_turns": 12,
+  "approach_max_steps": 100,
+  "approach_no_path_steps": 10,
+  "approach_reached_far_steps": 3,
+  "face_max_steps": 6,
+  "memory_height_m": 1.5,
+  "fallback_best_unconfirmed": true,
+  "nav": {},
+  "context_prior": {
+    "min_score": 0.4,
+    "bonus_m": 4.0,
+    "sigma_m": 1.5,
+    "radius_m": 4.0,
+    "level_m": 0.5,
+    "weights": {
+      "toilet": {
+        "sink": 1.0,
+        "bathtub": 1.0,
+        "towel": 0.8,
+        "mirror": 0.4,
+        "washing machine": 0.3
+      },
+      "bed": {
+        "nightstand": 1.0,
+        "wardrobe": 0.8,
+        "dresser": 0.8,
+        "pillow": 0.6,
+        "lamp": 0.3
+      },
+      "sofa": {
+        "coffee table": 1.0,
+        "television": 0.7,
+        "fireplace": 0.6,
+        "armchair": 0.6,
+        "pillow": 0.4,
+        "rug": 0.4,
+        "floor lamp": 0.3
+      },
+      "tv_monitor": {
+        "sofa": 0.9,
+        "coffee table": 0.7,
+        "armchair": 0.5,
+        "fireplace": 0.4,
+        "desk": 0.3
+      },
+      "chair": {
+        "dining table": 1.0,
+        "table": 0.8,
+        "desk": 0.8,
+        "kitchen island": 0.5,
+        "counter": 0.3
+      },
+      "plant": {
+        "window": 0.4,
+        "vase": 0.6,
+        "sofa": 0.3,
+        "coffee table": 0.3
+      }
+    }
+  },
+  "semantic": {
+    "model_dir": "local-assets/models/b3/siglip2-base-patch16-224",
+    "device": "GPU",
+    "prompts": {
+      "sofa": "a sofa",
+      "toilet": "a toilet",
+      "bed": "a bed",
+      "chair": "a chair",
+      "tv_monitor": "a television",
+      "plant": "a potted plant"
+    },
+    "value_weight_m": 4.0,
+    "min_spread": 0.01,
+    "window_cells": 5
+  },
+  "clip_verify": {
+    "margin": 0.15,
+    "targets": {
+      "sofa": [
+        "a sofa",
+        "an armchair",
+        "a chair",
+        "a bed",
+        "a bench"
+      ],
+      "bed": [
+        "a bed",
+        "a sofa",
+        "a table",
+        "a chair"
+      ]
+    }
+  },
+  "target_labels": {
+    "vase": {
+      "goal": "plant",
+      "min_score": 0.5
+    }
+  },
+  "low_conf": {
+    "detector_confidence": 0.1,
+    "targets": {
+      "plant": 0.1
+    }
+  },
+  "early_stop": {
+    "step_m": 0.25
+  },
+  "find": {
+    "parse": "iin_text",
+    "near_m": 0.5,
+    "settle_step": 400,
+    "attr": {
+      "texts": "local-assets/models/b3/siglip2-base-patch16-224/instance_texts/iin_text-val.npz",
+      "weight": 1.0
+    },
+    "level_guard_m": 0.3
+  }
+}

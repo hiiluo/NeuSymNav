@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "room-alias-v1",
+  "provenance": "Hand-written 2026-11-29 from MP3D TRAIN names only (runs/objectnav/l3-mp3d-train-stats/names.tsv, 61 train scans). EVALUATOR-ONLY (offline room-type oracle v3). Not read from eval scans.",
+  "principle": "Alias only when the raw name denotes the same object class as the KB label: synonym, plural, spelling variant, or a structural part that implies the whole (headboard -> bed). Never chosen by its room-function mix. Ambiguous names (drawers, vanity, carpet, mat, computer, display, hot tub, bidet, urinal, round table) are left unmapped.",
+  "applied_after": "taxonomy-v1 exact/alias lookup; lookup is on the lowercased raw name with '#' -> space",
+  "to_kb": {
+    "pillows": "pillow", "cushion": "pillow",
+    "bedframe": "bed", "bed frame": "bed", "headboard": "bed", "bedpost": "bed",
+    "sofa set": "sofa", "loveseat": "sofa",
+    "sofa chair": "armchair", "sofachair": "armchair", "recliner": "armchair",
+    "bedside table": "nightstand", "night table": "nightstand", "nighttable": "nightstand", "beside table": "nightstand",
+    "chest of drawers": "dresser",
+    "monitor": "computer monitor", "computer monitor": "computer monitor",
+    "washbasin": "sink", "wash basin": "sink", "basin": "sink", "washbasin top": "sink",
+    "commode": "toilet",
+    "countertop": "counter",
+    "island": "kitchen island", "kitchen center island": "kitchen island",
+    "stove": "oven", "range": "oven", "cooktop": "oven",
+    "washer": "washing machine", "laundry machine": "washing machine", "washer-dryer": "washing machine",
+    "towels": "towel", "paper towels": "towel",
+    "mirror frame": "mirror", "mirrorframe": "mirror",
+    "mantle": "fireplace", "mantel": "fireplace", "hearth": "fireplace",
+    "ottoman": "stool", "footstool": "stool", "footrest": "stool",
+    "bookshelves": "bookcase",
+    "refrigerator": "fridge"
+  },
+  "rule_names": {
+    "chair_head_nouns": ["chair"],
+    "desk_head_nouns": ["desk"],
+    "dining_table_exact": ["table", "dining table", "round table", "kitchen table"],
+    "washer_exact": ["washing machine", "washer", "laundry machine", "washer-dryer"],
+    "dryer_exact": ["dryer", "clothes dryer", "washer-dryer"],
+    "stairs_exact": ["stair", "stairs", "step", "steps", "staircase", "stairway"]
+  }
+}

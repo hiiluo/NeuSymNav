@@ -1,0 +1,493 @@
+{
+ "schema_version": 1,
+ "name": "nssearch-kb-v2",
+ "provenance": "Hand-written commonsense by the B4 author on 2026-11-23, BEFORE any run that uses it (the B4 v1-v3 results only used the room_prompts/likelihood/detector_recall tables, copied unchanged from v1). New: object_room and adjacency.",
+ "room_prompts": {
+  "bedroom": "a bedroom",
+  "bathroom": "a bathroom",
+  "kitchen": "a kitchen",
+  "living_room": "a living room",
+  "dining_room": "a dining room",
+  "office": "a home office",
+  "hallway": "a hallway",
+  "utility": "a laundry room"
+ },
+ "likelihood": {
+  "_doc": "L(target, room type): how likely a room of this type contains the target (not normalised over types).",
+  "bed": {
+   "bedroom": 0.95,
+   "bathroom": 0.01,
+   "kitchen": 0.01,
+   "living_room": 0.05,
+   "dining_room": 0.01,
+   "office": 0.05,
+   "hallway": 0.01,
+   "utility": 0.02
+  },
+  "toilet": {
+   "bedroom": 0.02,
+   "bathroom": 0.95,
+   "kitchen": 0.01,
+   "living_room": 0.01,
+   "dining_room": 0.01,
+   "office": 0.01,
+   "hallway": 0.02,
+   "utility": 0.1
+  },
+  "sofa": {
+   "bedroom": 0.15,
+   "bathroom": 0.01,
+   "kitchen": 0.03,
+   "living_room": 0.9,
+   "dining_room": 0.05,
+   "office": 0.15,
+   "hallway": 0.05,
+   "utility": 0.02
+  },
+  "tv_monitor": {
+   "bedroom": 0.45,
+   "bathroom": 0.02,
+   "kitchen": 0.15,
+   "living_room": 0.8,
+   "dining_room": 0.1,
+   "office": 0.7,
+   "hallway": 0.05,
+   "utility": 0.02
+  },
+  "chair": {
+   "bedroom": 0.4,
+   "bathroom": 0.05,
+   "kitchen": 0.5,
+   "living_room": 0.6,
+   "dining_room": 0.95,
+   "office": 0.9,
+   "hallway": 0.15,
+   "utility": 0.1
+  },
+  "plant": {
+   "bedroom": 0.3,
+   "bathroom": 0.2,
+   "kitchen": 0.35,
+   "living_room": 0.6,
+   "dining_room": 0.45,
+   "office": 0.35,
+   "hallway": 0.3,
+   "utility": 0.1
+  }
+ },
+ "detector_recall": {
+  "_doc": "Per-view chance that a target inside the viewed room is detected; used for negative evidence (conservative, below measured paper-mode recall).",
+  "bed": 0.2,
+  "toilet": 0.2,
+  "sofa": 0.2,
+  "tv_monitor": 0.15,
+  "chair": 0.15,
+  "plant": 0.1
+ },
+ "object_room": {
+  "_doc": "P(object label seen in a room of this type); labels from configs/taxonomy-v1.json. Unlisted labels carry no room evidence.",
+  "bed": {
+   "bedroom": 0.95,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "nightstand": {
+   "bedroom": 0.9,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "wardrobe": {
+   "bedroom": 0.7,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.2,
+   "utility": 0.1
+  },
+  "dresser": {
+   "bedroom": 0.7,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.1,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.15,
+   "utility": 0.05
+  },
+  "pillow": {
+   "bedroom": 0.7,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.6,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "toilet": {
+   "bedroom": 0.05,
+   "bathroom": 0.95,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.1
+  },
+  "bathtub": {
+   "bedroom": 0.05,
+   "bathroom": 0.9,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "sink": {
+   "bedroom": 0.05,
+   "bathroom": 0.8,
+   "kitchen": 0.7,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.3
+  },
+  "towel": {
+   "bedroom": 0.05,
+   "bathroom": 0.8,
+   "kitchen": 0.3,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.2
+  },
+  "mirror": {
+   "bedroom": 0.4,
+   "bathroom": 0.6,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.3,
+   "utility": 0.05
+  },
+  "washing machine": {
+   "bedroom": 0.05,
+   "bathroom": 0.3,
+   "kitchen": 0.2,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.85
+  },
+  "fridge": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.9,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.1
+  },
+  "oven": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.9,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "microwave": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.85,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "dishwasher": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.85,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "kitchen island": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.9,
+   "living_room": 0.05,
+   "dining_room": 0.2,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "counter": {
+   "bedroom": 0.05,
+   "bathroom": 0.4,
+   "kitchen": 0.8,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.2
+  },
+  "stool": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.5,
+   "living_room": 0.1,
+   "dining_room": 0.2,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "dining table": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.4,
+   "living_room": 0.2,
+   "dining_room": 0.9,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "sofa": {
+   "bedroom": 0.1,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.9,
+   "dining_room": 0.05,
+   "office": 0.1,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "armchair": {
+   "bedroom": 0.3,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.7,
+   "dining_room": 0.05,
+   "office": 0.2,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "coffee table": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.85,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "television": {
+   "bedroom": 0.4,
+   "bathroom": 0.05,
+   "kitchen": 0.1,
+   "living_room": 0.7,
+   "dining_room": 0.05,
+   "office": 0.2,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "fireplace": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.8,
+   "dining_room": 0.1,
+   "office": 0.05,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "rug": {
+   "bedroom": 0.4,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.6,
+   "dining_room": 0.3,
+   "office": 0.05,
+   "hallway": 0.3,
+   "utility": 0.05
+  },
+  "desk": {
+   "bedroom": 0.3,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.9,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "computer monitor": {
+   "bedroom": 0.2,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.9,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "laptop": {
+   "bedroom": 0.3,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.2,
+   "dining_room": 0.05,
+   "office": 0.7,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "printer": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.9,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "bookcase": {
+   "bedroom": 0.2,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.5,
+   "dining_room": 0.05,
+   "office": 0.6,
+   "hallway": 0.05,
+   "utility": 0.05
+  },
+  "coat rack": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.8,
+   "utility": 0.05
+  },
+  "shoe rack": {
+   "bedroom": 0.05,
+   "bathroom": 0.05,
+   "kitchen": 0.05,
+   "living_room": 0.05,
+   "dining_room": 0.05,
+   "office": 0.05,
+   "hallway": 0.8,
+   "utility": 0.2
+  }
+ },
+ "adjacency": {
+  "_doc": "How likely a doorway from a room of the row type leads to a room of the column type (not normalised).",
+  "bedroom": {
+   "bedroom": 0.1,
+   "bathroom": 0.35,
+   "kitchen": 0.02,
+   "living_room": 0.1,
+   "dining_room": 0.02,
+   "office": 0.05,
+   "hallway": 0.6,
+   "utility": 0.02
+  },
+  "bathroom": {
+   "bedroom": 0.4,
+   "bathroom": 0.02,
+   "kitchen": 0.02,
+   "living_room": 0.05,
+   "dining_room": 0.01,
+   "office": 0.02,
+   "hallway": 0.6,
+   "utility": 0.05
+  },
+  "kitchen": {
+   "bedroom": 0.02,
+   "bathroom": 0.05,
+   "kitchen": 0.02,
+   "living_room": 0.5,
+   "dining_room": 0.6,
+   "office": 0.02,
+   "hallway": 0.3,
+   "utility": 0.2
+  },
+  "living_room": {
+   "bedroom": 0.1,
+   "bathroom": 0.1,
+   "kitchen": 0.5,
+   "living_room": 0.05,
+   "dining_room": 0.5,
+   "office": 0.1,
+   "hallway": 0.5,
+   "utility": 0.02
+  },
+  "dining_room": {
+   "bedroom": 0.02,
+   "bathroom": 0.05,
+   "kitchen": 0.7,
+   "living_room": 0.6,
+   "dining_room": 0.02,
+   "office": 0.02,
+   "hallway": 0.2,
+   "utility": 0.02
+  },
+  "office": {
+   "bedroom": 0.1,
+   "bathroom": 0.1,
+   "kitchen": 0.02,
+   "living_room": 0.2,
+   "dining_room": 0.02,
+   "office": 0.02,
+   "hallway": 0.6,
+   "utility": 0.02
+  },
+  "hallway": {
+   "bedroom": 0.6,
+   "bathroom": 0.5,
+   "kitchen": 0.3,
+   "living_room": 0.5,
+   "dining_room": 0.2,
+   "office": 0.3,
+   "hallway": 0.3,
+   "utility": 0.2
+  },
+  "utility": {
+   "bedroom": 0.02,
+   "bathroom": 0.2,
+   "kitchen": 0.4,
+   "living_room": 0.05,
+   "dining_room": 0.02,
+   "office": 0.02,
+   "hallway": 0.5,
+   "utility": 0.02
+  }
+ }
+}

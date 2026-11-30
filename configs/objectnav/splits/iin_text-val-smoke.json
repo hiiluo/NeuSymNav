@@ -1,0 +1,28 @@
+{
+ "schema_version": 1,
+ "name": "iin_text-val-smoke",
+ "description": "2 episodes per category from iin_text-val-dev (seeded); debug only.",
+ "seed": 20261126,
+ "dev_scenes": [
+  "LT9Jq6dN3Ea",
+  "TEEsavR23oF",
+  "bCPU9suPUw9",
+  "k1cupFYWXJ6",
+  "qyAac8rV8Zk",
+  "wcojb4TFT35"
+ ],
+ "uids": [
+  "iin_text/val/wcojb4TFT35/808",
+  "iin_text/val/wcojb4TFT35/809",
+  "iin_text/val/LT9Jq6dN3Ea/236",
+  "iin_text/val/wcojb4TFT35/827",
+  "iin_text/val/LT9Jq6dN3Ea/265",
+  "iin_text/val/wcojb4TFT35/826",
+  "iin_text/val/TEEsavR23oF/337",
+  "iin_text/val/bCPU9suPUw9/467",
+  "iin_text/val/TEEsavR23oF/355",
+  "iin_text/val/bCPU9suPUw9/458",
+  "iin_text/val/LT9Jq6dN3Ea/228",
+  "iin_text/val/qyAac8rV8Zk/766"
+ ]
+}
