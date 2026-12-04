@@ -1,4 +1,4 @@
-# L3b: predicate `in_room` cho skill Find — thiết kế trên giấy (30/11, **chưa code**; bằng chứng = phương án (d), đã chốt)
+# L3b: predicate `in_room` cho skill Find — thiết kế (30/11; bằng chứng = phương án (d), đã chốt; **đã code H2, chưa chạy sim** — xem journal L3-sequential)
 
 Trạng thái: **chỉ thiết kế**. Theo quyết định 30/11, chỉ code sau khi P2b có kết quả (smoke3 → dev40 → freeze → test205).
 Nếu P2b FAIL, đọc ba tầng của P2b rồi sửa đúng chỗ trước khi code phần này.

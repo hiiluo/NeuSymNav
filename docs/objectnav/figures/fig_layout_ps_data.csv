@@ -1,0 +1,18 @@
+kind,name,auc,value_or_lo,hi
+h1_curve,noisy oracle,0.497,21.0,
+h1_curve,noisy oracle,0.549,18.0,
+h1_curve,noisy oracle,0.602,13.0,
+h1_curve,noisy oracle,0.645,7.0,
+h1_curve,noisy oracle,0.693,4.0,
+h1_curve,noisy oracle,0.742,-3.0,
+h1_curve,noisy oracle,0.791,-8.0,
+h1_curve,noisy oracle,0.846,-15.0,
+h1_curve,noisy oracle,0.897,-21.0,
+h1_curve,noisy oracle,0.942,-27.0,
+h1_curve,noisy oracle,0.986,-32.0,
+source_auc_ci95,Unknown area only,0.545,0.47,0.616
+source_auc_ci95,Area + KB + full-frame view + objects,0.564,0.507,0.622
+source_auc_ci95,Through-portal crop (SigLIP),0.586,0.521,0.66
+source_auc_ci95,VLM on through-portal crop (Qwen3-VL-2B),0.602,0.539,0.674
+source_auc_ci95,Peek through the portal (SigLIP + detector),0.622,0.549,0.707
+h1_break_even_interpolated,AUC,0.721,,
