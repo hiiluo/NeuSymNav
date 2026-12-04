@@ -24,6 +24,18 @@ class Relation:
 
 
 @dataclass(frozen=True)
+class RoomScope:
+    """The target must lie in a room of one of ``types`` (room functions of the v3 classifier: bedroom, kitchen, ...).
+    ``text`` is the room name of the instruction (e.g. 'Living room', 'Tie: Kitchen & Living room')."""
+    types: Tuple[str, ...]
+    text: str = ''
+
+    def __post_init__(self):
+        if not self.types:
+            raise ValueError('a room scope needs at least one room type')
+
+
+@dataclass(frozen=True)
 class TargetSpec:
     """A goal category plus the instance constraints a symbolic layer derived from an instruction.
 
@@ -34,6 +46,7 @@ class TargetSpec:
     relations: Tuple[Relation, ...] = ()
     attributes: Tuple[str, ...] = ()
     text: str = ''
+    scope: Optional[RoomScope] = None          # L3b: the room the instruction names (in_room predicate)
 
     def __post_init__(self):
         if not self.category:
@@ -41,8 +54,8 @@ class TargetSpec:
 
     @property
     def plain(self) -> bool:
-        """No instance constraint: the skill is B3 v5."""
-        return not self.relations
+        """No instance or room constraint: the skill is B3 v5."""
+        return not self.relations and self.scope is None
 
     def to_dict(self) -> dict:
         return asdict(self)

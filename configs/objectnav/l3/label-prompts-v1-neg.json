@@ -1,0 +1,55 @@
+{
+ "prompts": {
+  "bed": [
+   "a bed"
+  ],
+  "chair": [
+   "a chair",
+   "an armchair"
+  ],
+  "sofa": [
+   "a sofa"
+  ],
+  "tv_monitor": [
+   "a television",
+   "a computer monitor"
+  ],
+  "toilet": [
+   "a toilet"
+  ],
+  "plant": [
+   "a potted plant",
+   "a houseplant",
+   "flowers in a vase"
+  ],
+  "other": [
+   "a bench",
+   "a stool",
+   "a table",
+   "a pillow",
+   "a picture frame",
+   "a painting",
+   "a mirror",
+   "a window",
+   "a cabinet",
+   "a lamp",
+   "a fireplace",
+   "a vase without plants",
+   "a sink",
+   "a bathtub",
+   "a curtain",
+   "a towel",
+   "a basket",
+   "a printer",
+   "a computer tower",
+   "an air vent",
+   "a door",
+   "a shelf",
+   "a framed picture",
+   "an ottoman",
+   "a footrest",
+   "a radiator",
+   "a whiteboard"
+  ]
+ }
+}

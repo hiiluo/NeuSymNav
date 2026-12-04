@@ -8,8 +8,13 @@ skill searches those six; ``FIND_GOAL``). P2b uses the trajectories as a source 
 the Find target is the mapped category, not the room. Split ``dev`` / ``test`` follows
 ``configs/objectnav/splits/iin_text-val-dev.json`` (dev scenes; every other LangMap scene is test).
 
-Evaluator-only fields (a policy must not read them): ``room_name``, ``langmap_category``, ``target_object_ids``,
-``goals``.
+Evaluator-only fields (a policy must not read them): ``langmap_category``, ``target_object_ids``, ``goals``.
+``room_name`` is the room the instruction names ("find a couch in the Living room"): an input of the L3b room-scoped
+search (``find.scope.source: episode_room``), never a label of any region; P2b (find-p2b) does not read it.
+``instruction_noun`` is the object noun the same instruction names ("armchair" in "Find the armchair in the Hall"; a
+room-level LangMap instruction is "Find the <object_category> in the <room_name>", see the released PlaNaVid logs): an
+input, like ``room_name`` (``find.noun_attr``, 03/12). It equals the raw category string, which stays evaluator-only
+under the name ``langmap_category`` for the scoring code.
 """
 from __future__ import annotations
 
@@ -34,7 +39,8 @@ FIND_GOAL = {'chair': 'chair', 'armchair': 'chair', 'bed': 'bed', 'couch': 'sofa
 
 @dataclass(frozen=True)
 class LangMapEpisode(Episode):
-    room_name: str = ''                                   # evaluator side
+    room_name: str = ''                                   # instruction room (L3b input), not a region label
+    instruction_noun: str = ''                            # instruction object noun (input, find.noun_attr)
     langmap_category: str = ''                            # evaluator side
     target_object_ids: Tuple[str, ...] = field(default_factory=tuple)   # evaluator side
     langmap_split: str = ''                               # dev / test
@@ -93,7 +99,8 @@ def load_langmap_set(episode_set: str, split: str, habitat_data: Path, *, root: 
                 eval_dataset_config=eval_cfg, start_position=_vec(raw['start_position'], 3, 'start_position'),
                 start_rotation_xyzw=_vec(raw['start_rotation'], 4, 'start_rotation'), object_category=goal,
                 stored_geodesic_m=None if dist is None else float(dist), goals=tuple(og),
-                room_name=str(raw['room_name']), langmap_category=str(raw['object_category']),
+                room_name=str(raw['room_name']), instruction_noun=str(raw['object_category']),
+                langmap_category=str(raw['object_category']),
                 target_object_ids=tids, langmap_split=part)
             if ep.uid in seen:
                 raise ValueError('duplicate episode uid %s' % ep.uid)

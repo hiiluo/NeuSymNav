@@ -20,6 +20,7 @@ tokenizer/runtime after confirming that ``clip`` is already available.
 
 
 import importlib
+import importlib.util
 from pathlib import Path
 from threading import RLock
 from typing import Any, Callable, Iterable

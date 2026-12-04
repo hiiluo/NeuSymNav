@@ -36,6 +36,14 @@ the full match is deferred too and the robot goes to that candidate, which may s
 episode, so it cannot oscillate; the deferred full match stays in the settle pool. Without the key every
 decision is the one of the policy without it.
 
+Instruction noun (``find.noun_attr: {texts, prompt}``, optional, needs ``attr``): when the spec has no attribute text
+and the episode carries the noun its instruction names (LangMap: "Find the *armchair* in the Hall" for category
+chair), ``prompt.format(noun)`` is the text the attribute scorer ranks with, so it only breaks settle ties: candidates
+of one room tier and P(scope) (the in_room rank comes first) are ordered by crop similarity to the noun instead of
+distance alone (L3 03/12: nsadj dev40 TEEsavR23oF/room_10 settled on a desk chair 3 m from the goal armchair of the
+same room). The noun is part of the instruction the agent is given, like the room name. Without the key every decision
+is the one of the policy without it.
+
 Text-guided exploration (``find.explore_text: a``, optional, needs ``attr``): the value map of B3 v5 scores
 each view by its similarity to the category prompt; with the key, a view scores
 (1 - a) * sim(category prompt) + a * sim(instance text), the instance text embedding being the one of the
@@ -61,7 +69,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Optional
@@ -73,10 +81,23 @@ from ..paper.b3.policy import make_policy_factory as _b3_factory
 from . import predicates
 from .profile import profile_for
 from .scene_objects import ContextObjects, SceneView
-from .spec import FindResult, TargetSpec
+from .spec import FindResult, RoomScope, TargetSpec
 from .text_parse import parse_instance
 
-FIND_KEYS = {'parse', 'near_m', 'settle_step', 'attr', 'level_guard_m', 'full_rank', 'explore_text', 'anchor_explore'}
+FIND_KEYS = {'parse', 'near_m', 'settle_step', 'attr', 'level_guard_m', 'full_rank', 'explore_text', 'anchor_explore',
+             'scope', 'noun_attr'}
+NOUN_ATTR_KEYS = {'texts', 'prompt'}
+SCOPE_KEYS = {'source', 'radius_m', 'kb', 'taxonomy', 'alias', 'segment_every', 'depth_stride'}
+SCOPE_OPTIONAL = {'seg', 'dw', 'self_label', 'hall_rule', 'explore', 'maj_label', 'ns', 'room_pull', 'stay'}
+ROOM_PULL_KEYS = {'weight_m', 'adj_mix'}
+NS_KEYS = {'beta', 'k', 'half_fov_deg', 'max_m', 'tau'}               # seg: RoomSegConfig overrides (L3 S1: {"high_min_bins": 3}); absent = V0
+                                             # dw: in_room distance weights [d_full, d_zero] m (L3 DW); absent = flat
+                                             # self_label / hall_rule: bool, L3 SL / HX (journal 01/12); absent = off
+                                             # explore: L3 H3 room-directed exploration (l3/room_explore.py); absent = off
+                                             # maj_label: bool, L3 T0.2 (candidates named by their majority label); absent = off
+                                             # ns: L3 NS view room evidence {beta, k, half_fov_deg, max_m, tau}; absent = off
+                                             # room_pull: L3 RoomAdj frontier pull {weight_m, adj_mix} (needs ns); absent = off
+                                             # stay: L3 Stay {bonus_m} (needs ns): search the current room when NS says A, leave on R
 ATTR_KEYS = {'texts', 'weight'}
 ANCHOR_EXPLORE_KEYS = {'bonus_m', 'radius_m', 'sigma_m'}
 REPO = Path(__file__).resolve().parents[4]
@@ -98,6 +119,7 @@ def load_texts(path: str) -> Dict[str, np.ndarray]:
     return {str(k): v.astype(np.float32) for k, v in zip(z['sha'], z['emb'])}
 PARSERS = (None, 'iin_text')
 PARTIAL = 'predicate_partial:'
+ROOM_REJECT = 'predicate_reject:in_room'
 
 
 @dataclass(frozen=True)
@@ -124,6 +146,12 @@ class FindConfig(PaperB3Config):
         guard = f.get('level_guard_m')
         if guard is not None and not 0 < float(guard) <= 2.0:
             raise ValueError('find.level_guard_m must be in (0, 2]')
+        na = f.get('noun_attr')
+        if na is not None:
+            if not isinstance(na, dict) or set(na) != NOUN_ATTR_KEYS or '{}' not in str(na['prompt']):
+                raise ValueError('find.noun_attr needs exactly %s, prompt with {}' % sorted(NOUN_ATTR_KEYS))
+            if attr is None:
+                raise ValueError('find.noun_attr ranks with the attribute weight: give find.attr')
         if f.get('full_rank') not in (None, True, False):
             raise ValueError('find.full_rank must be a boolean')
         if f.get('full_rank') and attr is None:
@@ -138,6 +166,52 @@ class FindConfig(PaperB3Config):
                 raise ValueError('find.anchor_explore needs exactly %s, each in (0, 20]' % sorted(ANCHOR_EXPLORE_KEYS))
             if not self.semantic:
                 raise ValueError('find.anchor_explore adds to the B3 frontier score: give a semantic block')
+        sc = f.get('scope')
+        if sc is not None:
+            if not isinstance(sc, dict) or not SCOPE_KEYS <= set(sc) <= SCOPE_KEYS | SCOPE_OPTIONAL:
+                raise ValueError('find.scope needs exactly %s (optional %s)' % (sorted(SCOPE_KEYS), sorted(SCOPE_OPTIONAL)))
+            if 'seg' in sc:
+                import dataclasses
+                from ..paper.b4.rooms import RoomSegConfig
+                names = {f.name for f in dataclasses.fields(RoomSegConfig)}
+                if not isinstance(sc['seg'], dict) or not set(sc['seg']) <= names:
+                    raise ValueError('find.scope.seg keys must be RoomSegConfig fields')
+            if 'dw' in sc:
+                dw = sc['dw']
+                if (not isinstance(dw, list) or len(dw) != 2
+                        or not 0 <= float(dw[0]) < float(dw[1]) <= float(sc['radius_m'])):
+                    raise ValueError('find.scope.dw must be [d_full, d_zero] with 0 <= d_full < d_zero <= radius_m')
+            for k in ('self_label', 'hall_rule', 'maj_label'):
+                if k in sc and not isinstance(sc[k], bool):
+                    raise ValueError('find.scope.%s must be true or false' % k)
+            if 'ns' in sc:
+                ns = sc['ns']
+                if (not isinstance(ns, dict) or set(ns) != NS_KEYS or not 0 < float(ns['beta']) <= 2
+                        or int(ns['k']) < 1 or not 0 < float(ns['half_fov_deg']) <= 90 or not 0 < float(ns['max_m']) <= 10
+                        or not 0 < float(ns['tau']) <= 1000):
+                    raise ValueError('find.scope.ns needs exactly %s: beta in (0, 2], k >= 1, half_fov_deg in (0, 90], '
+                                     'max_m in (0, 10], tau in (0, 1000]' % sorted(NS_KEYS))
+            if 'room_pull' in sc:
+                rp = sc['room_pull']
+                if 'ns' not in sc:
+                    raise ValueError('find.scope.room_pull uses the NS view room probabilities: give find.scope.ns')
+                if (not isinstance(rp, dict) or set(rp) != ROOM_PULL_KEYS or not 0 < float(rp['weight_m']) <= 20
+                        or not 0 <= float(rp['adj_mix']) <= 1):
+                    raise ValueError('find.scope.room_pull needs exactly %s: weight_m in (0, 20], adj_mix in [0, 1]'
+                                     % sorted(ROOM_PULL_KEYS))
+            if 'stay' in sc:
+                st = sc['stay']
+                if 'ns' not in sc or not isinstance(st, dict) or set(st) != {'bonus_m'} or not 0 < float(st['bonus_m']) <= 20:
+                    raise ValueError('find.scope.stay needs find.scope.ns and exactly {bonus_m} in (0, 20]')
+            if 'explore' in sc:
+                from ..l3.room_explore import check_explore_cfg
+                check_explore_cfg(sc['explore'])
+            if sc['source'] != 'episode_room':
+                raise ValueError("find.scope.source must be 'episode_room'")
+            if not 0 < float(sc['radius_m']) <= 10 or int(sc['segment_every']) < 1 or int(sc['depth_stride']) < 1:
+                raise ValueError('find.scope needs radius_m in (0, 10], segment_every >= 1, depth_stride >= 1')
+            if not self.semantic:
+                raise ValueError('find.scope segments rooms on the semantic views: give a semantic block')
 
 
 class FindPolicy(PaperB3Policy):
@@ -158,9 +232,31 @@ class FindPolicy(PaperB3Policy):
         if spec is None and f.get('parse') == 'iin_text' and hasattr(episode, 'extrinsic'):
             spec = parse_instance(episode.object_category, episode.intrinsic, episode.extrinsic,
                                   self.own_labels(episode.object_category), near_m=float(f.get('near_m', 0.5)))
-        return spec or TargetSpec(category=episode.object_category)
+        spec = spec or TargetSpec(category=episode.object_category)
+        self.scope_dropped = None
+        sc = f.get('scope')
+        if sc is not None and spec.scope is None and getattr(episode, 'room_name', None):
+            from ..l3.room_scope import room_types
+            types = room_types(episode.room_name)
+            if types:
+                spec = replace(spec, scope=RoomScope(tuple(sorted(types)), episode.room_name))
+            else:
+                self.scope_dropped = episode.room_name            # a room outside the v3 types: plain search
+        return spec
+
+    def _room_classifier(self):
+        sc = self._find_cfg()['scope']
+        key = (sc['kb'], sc['taxonomy'], sc['alias'])
+        cache = FindPolicy.__dict__.get('_clf_cache') or {}
+        if key not in cache:
+            from ..l3.room_type_v3 import RoomTypeV3
+            cache[key] = RoomTypeV3.load(*(p if Path(p).is_absolute() else REPO / p for p in key))
+            FindPolicy._clf_cache = cache
+        return cache[key]
 
     def reset(self, episode) -> None:
+        self._noun = str(getattr(episode, 'instruction_noun', '') or '').strip()   # instruction noun (noun_attr)
+        self.noun_text = None
         spec = self._spec_for(episode)
         if spec.category != episode.object_category:
             raise ValueError('target spec category %r differs from the episode category %r'
@@ -169,6 +265,55 @@ class FindPolicy(PaperB3Policy):
         self.spec = spec
         self.profile = profile_for(spec.category, self.cfg, self.rule, self.categories)
         self.preds = [predicates.build(r) for r in spec.relations]
+        self.rooms, self.in_room, self._room_views, self._room_fallback_cid = None, None, 0, None
+        self.room_explore, self._room_prompts, self._room_mix = None, [], 0.0
+        self.view_rooms = None
+        self._rp = None
+        from collections import Counter as _Counter
+        self._stay_stats = _Counter()
+        self.room_events = []
+        if spec.scope is not None:
+            from ..l3.in_room import InRoomPredicate
+            from ..paper.b4.rooms import IncrementalRooms, RoomSegConfig
+            if self.cfg.semantic is None:
+                raise ValueError('a room scope needs the semantic (SigLIP) views of the find config')
+            seg = {k: tuple(v) if isinstance(v, list) else v
+                   for k, v in (self._find_cfg()['scope'].get('seg') or {}).items()}
+            self.rooms = IncrementalRooms(RoomSegConfig(**seg))
+            dw = self._find_cfg()['scope'].get('dw')
+            ns = self._find_cfg()['scope'].get('ns')
+            if ns is not None:
+                from ..l3.in_room import ViewRooms
+                kbj = json.loads(self._abs_path(self._find_cfg()['scope']['kb']).read_text())
+                self.view_rooms = ViewRooms(int(ns['k']), float(ns['half_fov_deg']), float(ns['max_m']))
+                self._ns_types = list(self._room_classifier().types)
+                self._ns_prompts = [kbj['room_prompts'][t] for t in self._ns_types]
+                self._ns_tau = float(ns['tau'])
+                rp = self._find_cfg()['scope'].get('room_pull')
+                if rp is not None:                     # L3 RoomAdj: value map of P(view shows / leads to a scope room)
+                    from ..paper.b3.value_map import ValueMap
+                    types = self._ns_types
+                    A = np.array([[float(kbj['adjacency'][x][y]) for y in types] for x in types])
+                    A = A / A.sum(axis=1, keepdims=True)
+                    idx = [types.index(t) for t in spec.scope.types]
+                    self._rp = dict(weight=float(rp['weight_m']), mix=float(rp['adj_mix']), idx=idx, adj_T=A[:, idx].sum(axis=1),
+                                    vmap=None, choices=0, flat=0, changed=0)
+            self.in_room = InRoomPredicate(spec.scope, self._room_classifier(),
+                                           float(self._find_cfg()['scope']['radius_m']),
+                                           dw=None if dw is None else (float(dw[0]), float(dw[1])),
+                                           self_label=(self.categories.labels.get(spec.category, [spec.category])[0]
+                                                       if self._find_cfg()['scope'].get('self_label') else None),
+                                           hall_rule=bool(self._find_cfg()['scope'].get('hall_rule')),
+                                           views=self.view_rooms, ns_beta=0.0 if ns is None else float(ns['beta']))
+            self.preds.append(self.in_room)
+            ex = self._find_cfg()['scope'].get('explore')
+            if ex is not None:
+                from ..l3.room_explore import RoomExplore
+                kb = json.loads(self._abs_path(self._find_cfg()['scope']['kb']).read_text())
+                self.room_explore = RoomExplore(spec.scope.types, self._room_classifier(), kb['adjacency'],
+                                                weight_m=float(ex['weight_m']), unknown_k=float(ex['unknown_k']),
+                                                unknown_radius_m=float(ex['unknown_radius_m']))
+                self._room_prompts, self._room_mix = [kb['room_prompts'][t] for t in spec.scope.types], float(ex['prompt_mix'])
         self.context = ContextObjects()
         self.pred_events, self.vetoed = [], []
         self.settle_step = int(self._find_cfg().get('settle_step', 300))
@@ -188,9 +333,46 @@ class FindPolicy(PaperB3Policy):
         self._z = float(ctx.obs.z_m)
         return super().act(ctx)
 
+    def _perceive(self, obs) -> None:
+        if self.rooms is None:
+            return super()._perceive(obs)
+        before = self._sem_view
+        super()._perceive(obs)
+        if self._sem_view == before:                  # no new view: same rule as the B4 graph
+            return
+        sc, o = self._find_cfg()['scope'], obs.observation
+        k = int(sc['depth_stride'])
+        self.rooms.add_depth(np.asarray(o.depth_m)[::k, ::k], np.asarray(o.valid_depth)[::k, ::k], o.K,
+                             o.T_world_camera, float(obs.z_m), k, 0, 0)
+        self._room_views += 1
+        if self._room_views % int(sc['segment_every']) == 0:
+            self.rooms.segment()
+        if self.view_rooms is not None and getattr(self, '_last_feat', None) is not None:      # L3 NS: view room evidence
+            sims = np.asarray(self.clip.scores(self._last_feat, self._ns_prompts), np.float64)[0] * self._ns_tau
+            e = np.exp(sims - sims.max()); e /= e.sum()
+            T = np.asarray(o.T_world_camera, np.float64)
+            self.view_rooms.add((T[0, 3], T[1, 3]), math.atan2(T[1, 2], T[0, 2]), dict(zip(self._ns_types, e.tolist())))
+            if self._rp is not None:
+                if self._rp['vmap'] is None:
+                    from ..paper.b3.value_map import ValueMap
+                    self._rp['vmap'] = ValueMap(self._hfov(obs))
+                pin = float(e[self._rp['idx']].sum())
+                val = pin + self._rp['mix'] * float(e @ self._rp['adj_T']) * (1.0 - pin)
+                self._rp['vmap'].update(self.nav.map, self.nav.robot_xy, self.nav.yaw, val)
+
     def _attr_text(self, spec: TargetSpec):
         attr = self._find_cfg().get('attr')
-        if attr is None or not spec.attributes:
+        if attr is None:
+            return None
+        na = self._find_cfg().get('noun_attr')
+        if not spec.attributes and na is not None and getattr(self, '_noun', ''):
+            text = str(na['prompt']).format(self._noun)
+            emb = load_texts(str(na['texts'])).get(text_sha(text))
+            if emb is None:
+                raise ValueError('noun text not in %s: %r' % (na['texts'], text))
+            self.noun_text = text
+            return emb
+        if not spec.attributes:
             return None
         texts = load_texts(str(attr['texts']))
         emb = texts.get(text_sha(spec.attributes[0]))
@@ -199,25 +381,64 @@ class FindPolicy(PaperB3Policy):
         return emb
 
     def _view_score(self, feat) -> float:
-        cat = super()._view_score(feat)
+        val = super()._view_score(feat)
         mix = self._find_cfg().get('explore_text')
-        if mix is None or self.attr_text is None:
-            return cat
-        text = float(np.asarray(feat)[0] @ self.attr_text)
-        self.explore_text_views += 1
-        return (1.0 - float(mix)) * cat + float(mix) * text
+        if mix is not None and self.attr_text is not None:
+            text = float(np.asarray(feat)[0] @ self.attr_text)
+            self.explore_text_views += 1
+            val = (1.0 - float(mix)) * val + float(mix) * text
+        if getattr(self, 'room_explore', None) is not None and self._room_mix > 0:      # L3 H3 neural term
+            room = float(np.max(self.clip.scores(feat, self._room_prompts)[0]))
+            val = (1.0 - self._room_mix) * val + self._room_mix * room
+        return val
+
+    @staticmethod
+    def _abs_path(p) -> Path:
+        return Path(p) if Path(p).is_absolute() else REPO / p
 
     # ---------------------------------------------------------------- anchor-guided exploration
     def _frontier_scores(self, frontiers):
         score, costs = super()._frontier_scores(frontiers)
-        if self.anchor_explore is None or not self.preds:
-            return score, costs
-        bonus = self._anchor_bonus(frontiers)
-        self.ae['choices'] += 1
-        if bonus.any():
-            self.ae['active'] += 1
-            self.ae['changed'] += int(int(np.argmin(score - bonus)) != int(np.argmin(score)))
-        return score - bonus, costs
+        if self.anchor_explore is not None and self.preds:
+            bonus = self._anchor_bonus(frontiers)
+            self.ae['choices'] += 1
+            if bonus.any():
+                self.ae['active'] += 1
+                self.ae['changed'] += int(int(np.argmin(score - bonus)) != int(np.argmin(score)))
+            score = score - bonus
+        if getattr(self, 'room_explore', None) is not None:                             # L3 H3 symbolic term
+            m = self.nav.map
+            rb, _trace = self.room_explore.bonus(frontiers, self.rooms, self.scene, m.level.explored, m.res)
+            if rb.any():
+                self.room_explore.stats['changed'] += int(int(np.argmin(score - rb)) != int(np.argmin(score)))
+                score = score - rb
+        st = (self._find_cfg().get('scope') or {}).get('stay') if getattr(self, 'in_room', None) is not None else None
+        if st is not None and self.view_rooms is not None:                                 # L3 Stay (HOZ / BRM)
+            from ..l3.in_room import current_room_decision, room_of
+            dec, cur = current_room_decision(self.rooms, self.scene, self._room_classifier(), self.view_rooms,
+                                             self.spec.scope.types, self.nav.robot_xy)
+            self._stay_stats[dec or 'none'] += 1
+            if dec in ('A', 'R') and cur:
+                rid_f = np.array([room_of(self.rooms, f.xy, 1.0) for f in frontiers])
+                b = float(st['bonus_m']) * ((rid_f == cur) if dec == 'A' else (rid_f != cur))
+                if b.any():
+                    self._stay_stats['changed'] += int(int(np.argmin(score - b)) != int(np.argmin(score)))
+                    score = score - b
+        rp = getattr(self, '_rp', None)
+        if rp is not None and rp['vmap'] is not None:                                      # L3 RoomAdj pull
+            m, sem = self.nav.map, self.cfg.semantic
+            vals = [rp['vmap'].at(m, f.cell, int(sem['window_cells'])) for f in frontiers]
+            known = [v for v in vals if v is not None]
+            rp['choices'] += 1
+            if len(known) >= 2 and max(known) - min(known) >= float(sem['min_spread']):
+                lo, hi = min(known), max(known)
+                rel = np.array([0.0 if v is None else (v - lo) / (hi - lo) for v in vals])
+                pull = rp['weight'] * rel
+                rp['changed'] += int(int(np.argmin(score - pull)) != int(np.argmin(score)))
+                score = score - pull
+            else:
+                rp['flat'] += 1
+        return score, costs
 
     def _anchor_boxes(self):
         """Per relation, the floor-plan boxes of its anchors seen on the robot's current floor."""
@@ -283,11 +504,25 @@ class FindPolicy(PaperB3Policy):
         mu, sd = (float(np.mean(have)), float(np.std(have))) if len(have) >= 2 else (0.0, 0.0)
         z = [0.0 if s is None or sd < 1e-6 else (s - mu) / sd for s in sims]
         rows = [(k + w * zz, k, s, c) for k, s, zz, c in zip(rel, sims, z, pool)]
+        if getattr(self, 'in_room', None) is not None:     # L3b: accepted room > pending (by P) > the rest
+            cls = {predicates.ACCEPT: 2, predicates.PENDING: 1, predicates.REJECT: 0}
+            room = {}
+            for c in pool:
+                v = self.in_room.check('g%d' % c.cid, c.points[:, :2], self.scene)
+                room[c.cid] = (cls[v.answer], self.in_room.p_scope(v))
+            return sorted(rows, key=lambda r: (-room[r[3].cid][0], -room[r[3].cid][1], -r[0],
+                                               math.dist(r[3].centroid_xy, self.nav.robot_xy)))
         return sorted(rows, key=lambda r: (-r[0], math.dist(r[3].centroid_xy, self.nav.robot_xy)))
 
     @property
     def scene(self) -> SceneView:
-        return SceneView(self.memory, self.context, self.categories.goal_category)
+        if getattr(self, 'rooms', None) is None:
+            return SceneView(self.memory, self.context, self.categories.goal_category)
+        from ..l3.in_room import RoomSceneView
+        floor = self._z if getattr(self, '_z', None) is not None else 0.0
+        return RoomSceneView(self.memory, self.context, self.categories.goal_category, rooms=self.rooms,
+                             floor_z_m=floor, label_of=lambda cat: self.categories.labels.get(cat, [cat])[0],
+                             maj_label=bool((self._find_cfg().get('scope') or {}).get('maj_label')))
 
     def _on_other_detection(self, frame_index, label, score, points_world, floor_z_m) -> None:
         super()._on_other_detection(frame_index, label, score, points_world, floor_z_m)
@@ -313,6 +548,15 @@ class FindPolicy(PaperB3Policy):
     # ---------------------------------------------------------------- STOP rule
     def _stop_veto(self, cand) -> Optional[str]:
         veto = super()._stop_veto(cand)
+        if veto is None and getattr(self, 'in_room', None) is not None:
+            if cand.cid == self._room_fallback_cid:     # last resort: only room-rejected candidates were left
+                return None
+            v = self.in_room.check('g%d' % cand.cid, cand.points[:, :2], self.scene)
+            if v.answer == predicates.REJECT:
+                self.pred_events.append(dict(step=self.step, cid=cand.cid, predicate=self.in_room.name,
+                                             answer=v.answer, **v.detail))
+                self.vetoed.append(('g%d' % cand.cid, ROOM_REJECT))
+                return ROOM_REJECT
         if veto is None and self.preds:
             k, n = self._score(cand, log=True), len(self.preds)
             settled = (self.settling is not None and (cand.cid == self._settle_cid or k >= self._best_known())) \
@@ -361,6 +605,14 @@ class FindPolicy(PaperB3Policy):
         """Re-score deferred candidates (anchors seen since may complete them); settle on time.
         True when the state changed."""
         n = len(self.preds)
+        if getattr(self, 'in_room', None) is not None:
+            for cand in [c for c in self.memory.candidates.values() if c.rejected == ROOM_REJECT]:
+                v = self.in_room.check('g%d' % cand.cid, cand.points[:, :2], self.scene)
+                if v.answer != predicates.REJECT:
+                    self.pred_events.append(dict(step=self.step, cid=cand.cid, kind='unreject', after=v.answer,
+                                                 room=v.detail.get('room'), P=v.detail.get('P')))
+                    cand.rejected = PARTIAL + 'in_room'
+                    self._defer_z.setdefault(cand.cid, self._z)
         for cand in self._deferred():
             if cand.cid not in self._doubted and self._score(cand) == n:
                 self.pred_events.append(dict(step=self.step, cid=cand.cid, kind='revive', before=cand.rejected,
@@ -403,8 +655,28 @@ class FindPolicy(PaperB3Policy):
         if self.preds and self._deferred():
             if self.settling is None:
                 self._settle('exhausted')
-            return self._settle_next()
+            if self._settle_next():
+                return True
+        if getattr(self, 'in_room', None) is not None and self._room_fallback():
+            return True
         return super()._exhausted_hook()
+
+    def _room_fallback(self) -> bool:
+        """Frontiers exhausted and only room-rejected candidates of this map level remain: stop at the one whose room
+        is most likely of the scope types (the user's choice 30/11: stopping beats no STOP)."""
+        pool = self._level_pool([c for c in self.memory.candidates.values()
+                                 if c.rejected == ROOM_REJECT and c.views.get(self.target)])
+        if not pool or self._room_fallback_cid is not None:
+            return False
+        scored = [(self.in_room.p_scope(self.in_room.check('g%d' % c.cid, c.points[:, :2], self.scene)),
+                   -math.dist(c.centroid_xy, self.nav.robot_xy), c) for c in pool]
+        p, _, best = max(scored, key=lambda r: (r[0], r[1]))
+        self.pred_events.append(dict(step=self.step, cid=best.cid, kind='room_fallback', P=round(p, 3), pool=len(pool)))
+        best.rejected = None
+        self._room_fallback_cid = best.cid
+        self._target_cid, self._fallback = best.cid, not self.memory.confirmed(best, self.target)
+        self._to('APPROACH', 'room_fallback')
+        return True
 
     # ---------------------------------------------------------------- record
     def result(self) -> FindResult:
@@ -424,12 +696,21 @@ class FindPolicy(PaperB3Policy):
         rec['find'] = dict(anchor_explore=self.anchor_explore, anchor_explore_counts=dict(self.ae),
                            explore_text=self._find_cfg().get('explore_text'),
                            explore_text_views=self.explore_text_views, level_guard_m=self.level_guard,
-                           full_rank=self.full_rank, doubted=sorted(self._doubted),
+                           full_rank=self.full_rank, doubted=sorted(self._doubted), noun_text=self.noun_text,
                            prefer='g%d' % self._prefer_cid if self._prefer_cid is not None else None,
                            defer_z={'g%d' % k: None if v is None else round(v, 3) for k, v in self._defer_z.items()},
                            spec=self.spec.to_dict(), profile=self.profile.to_dict(), result=self.result().to_dict(),
                            predicates=self.pred_events, settle_step=self.settle_step, settling=self.settling,
                            context_objects=self.context.summary(), attr=self.attr_events)
+        if getattr(self, 'in_room', None) is not None or getattr(self, 'scope_dropped', None):
+            rec['find']['in_room'] = dict(scope_dropped=self.scope_dropped,
+                                          radius_m=None if self.in_room is None else self.in_room.radius_m,
+                                          room_fallback='g%d' % self._room_fallback_cid if self._room_fallback_cid else None,
+                                          rooms=None if self.rooms is None else self.rooms.summary(),
+                                          room_views=self._room_views,
+                                          explore=None if self.room_explore is None else dict(self.room_explore.stats),
+                                          room_pull=None if self._rp is None else {k: self._rp[k] for k in ('choices', 'flat', 'changed')},
+                                          stay=dict(self._stay_stats) or None)
         return rec
 
 

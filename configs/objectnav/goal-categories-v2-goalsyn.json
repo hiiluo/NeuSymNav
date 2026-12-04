@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "name": "goal-categories-v2-goalsyn",
+  "description": "goal-categories-v1 + the goal synonyms of taxonomy-v2-goalsyn (L3 detector T0.1, 01/12, fixed before any v2 result).",
+  "detector_vocabulary": "neusymnav:taxonomy:v2-goalsyn",
+  "hm3d": {
+    "chair": [
+      "chair",
+      "armchair",
+      "dining chair",
+      "office chair"
+    ],
+    "bed": [
+      "bed"
+    ],
+    "plant": [
+      "plant",
+      "potted plant",
+      "houseplant",
+      "flower pot"
+    ],
+    "toilet": [
+      "toilet"
+    ],
+    "tv_monitor": [
+      "television",
+      "tv",
+      "flat screen tv"
+    ],
+    "sofa": [
+      "sofa",
+      "couch",
+      "sectional sofa"
+    ]
+  },
+  "near_miss": {
+    "tv_monitor": [
+      "computer monitor"
+    ],
+    "sofa": [
+      "armchair"
+    ],
+    "chair": [
+      "stool",
+      "bench"
+    ]
+  },
+  "mp3d_draft": {
+    "chair": [
+      "chair",
+      "armchair"
+    ],
+    "table": [
+      "table",
+      "dining table",
+      "coffee table",
+      "desk"
+    ],
+    "picture": [
+      "painting"
+    ],
+    "cabinet": [
+      "cabinet",
+      "wardrobe"
+    ],
+    "cushion": [
+      "pillow"
+    ],
+    "sofa": [
+      "sofa"
+    ],
+    "bed": [
+      "bed"
+    ],
+    "chest_of_drawers": [
+      "dresser",
+      "nightstand"
+    ],
+    "plant": [
+      "plant"
+    ],
+    "sink": [
+      "sink"
+    ],
+    "toilet": [
+      "toilet"
+    ],
+    "stool": [
+      "stool"
+    ],
+    "towel": [
+      "towel"
+    ],
+    "tv_monitor": [
+      "television",
+      "computer monitor"
+    ],
+    "shower": [],
+    "bathtub": [
+      "bathtub"
+    ],
+    "counter": [
+      "counter",
+      "kitchen island"
+    ],
+    "fireplace": [
+      "fireplace"
+    ],
+    "gym_equipment": [],
+    "seating": [
+      "bench"
+    ],
+    "clothes": []
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "name": "find-l3b-nsadjstay-v1",
+  "description": "L3b: find skill v2g unchanged plus a room scope from the instruction (find.scope, journal L3-sequential 30/11): in_room predicate = v3 room classifier (frozen P2a'' values) on the objects within radius_m of the candidate AND in its HOV-SG room (option (d), dev study 30/11), whole-room shape; accept -> STOP allowed, pending -> deferred (revival), reject -> out of the pool, re-checked while exploring; frontiers exhausted with only room-rejected candidates -> stop at the highest P (user 30/11). Rooms: IncrementalRooms (geodesic flood), depth stride 4, re-segment every 5 semantic views (as B4 v4 / P2b). | v2 (01/12): room segmentation S1k3 (high vertical surfaces as walls, high_min_bins 3), otherwise = v1. | v3 (01/12): in_room evidence weighted by distance to the candidate, w = 1 within 1.0 m, linear to 0 at 2.5 m (find.scope.dw, L3 DW, offline replay journal 01/12), otherwise = v2. | NS v1 (01/12): acceptance = v3 + SigLIP view room evidence (find.scope.ns, l3/in_room.py ViewRooms): the <= k latest views aimed at the candidate (+-half_fov, <= max_m) give q = softmax(tau * cos) over the 8 KB room prompts; logit P(t) += beta * log(8 q(t)) except hallway. Offline replay journal L3-sequential 01/12 (NS05h). | NSADJ v1 (02/12): NS v1 + room pull (find.scope.room_pull): a second VLFM value map of p(T) + adj_mix * sum_t p(t) A[t][T] * (1 - p(T)) from the NS view room probabilities (KB v2 adjacency, row-normalised); frontier score -= weight_m * min-max value (offline replay RoomAdj8, journal L3-sequential 02/12). | STAY v1 (02/12): + find.scope.stay {bonus_m 4}: NS decision of the current room of the robot (v3 on its objects + views taken inside it); A -> frontiers in that room get bonus_m, R -> frontiers leaving it get bonus_m (HOZ / BRM).",
+  "detection_rule": "configs/objectnav/b0-detection-v1.json",
+  "mapping": "configs/objectnav/goal-categories-v1.json",
+  "detector_profile": "configs/demo-00806.hydra-tour-slm.experimental.local.json",
+  "stop_distance_m": 0.4,
+  "far_stop_distance_m": 0.9,
+  "aim_margin_m": 0.1,
+  "spin_turns": 12,
+  "approach_max_steps": 100,
+  "approach_no_path_steps": 10,
+  "approach_reached_far_steps": 3,
+  "face_max_steps": 6,
+  "memory_height_m": 1.5,
+  "fallback_best_unconfirmed": true,
+  "nav": {},
+  "context_prior": {
+    "min_score": 0.4,
+    "bonus_m": 4.0,
+    "sigma_m": 1.5,
+    "radius_m": 4.0,
+    "level_m": 0.5,
+    "weights": {
+      "toilet": {
+        "sink": 1.0,
+        "bathtub": 1.0,
+        "towel": 0.8,
+        "mirror": 0.4,
+        "washing machine": 0.3
+      },
+      "bed": {
+        "nightstand": 1.0,
+        "wardrobe": 0.8,
+        "dresser": 0.8,
+        "pillow": 0.6,
+        "lamp": 0.3
+      },
+      "sofa": {
+        "coffee table": 1.0,
+        "television": 0.7,
+        "fireplace": 0.6,
+        "armchair": 0.6,
+        "pillow": 0.4,
+        "rug": 0.4,
+        "floor lamp": 0.3
+      },
+      "tv_monitor": {
+        "sofa": 0.9,
+        "coffee table": 0.7,
+        "armchair": 0.5,
+        "fireplace": 0.4,
+        "desk": 0.3
+      },
+      "chair": {
+        "dining table": 1.0,
+        "table": 0.8,
+        "desk": 0.8,
+        "kitchen island": 0.5,
+        "counter": 0.3
+      },
+      "plant": {
+        "window": 0.4,
+        "vase": 0.6,
+        "sofa": 0.3,
+        "coffee table": 0.3
+      }
+    }
+  },
+  "semantic": {
+    "model_dir": "local-assets/models/b3/siglip2-base-patch16-224",
+    "device": "GPU",
+    "prompts": {
+      "sofa": "a sofa",
+      "toilet": "a toilet",
+      "bed": "a bed",
+      "chair": "a chair",
+      "tv_monitor": "a television",
+      "plant": "a potted plant"
+    },
+    "value_weight_m": 4.0,
+    "min_spread": 0.01,
+    "window_cells": 5
+  },
+  "clip_verify": {
+    "margin": 0.15,
+    "targets": {
+      "sofa": [
+        "a sofa",
+        "an armchair",
+        "a chair",
+        "a bed",
+        "a bench"
+      ],
+      "bed": [
+        "a bed",
+        "a sofa",
+        "a table",
+        "a chair"
+      ]
+    }
+  },
+  "target_labels": {
+    "vase": {
+      "goal": "plant",
+      "min_score": 0.5
+    }
+  },
+  "low_conf": {
+    "detector_confidence": 0.1,
+    "targets": {
+      "plant": 0.1
+    }
+  },
+  "early_stop": {
+    "step_m": 0.25
+  },
+  "find": {
+    "parse": "iin_text",
+    "near_m": 0.5,
+    "settle_step": 300,
+    "attr": {
+      "texts": "local-assets/models/b3/siglip2-base-patch16-224/instance_texts/iin_text-val.npz",
+      "weight": 1.0
+    },
+    "level_guard_m": 0.3,
+    "scope": {
+      "source": "episode_room",
+      "radius_m": 2.5,
+      "kb": "configs/objectnav/kb/nssearch-kb-v2.json",
+      "taxonomy": "configs/taxonomy-v1.json",
+      "alias": "configs/objectnav/l3/room-alias-v1.json",
+      "segment_every": 5,
+      "depth_stride": 4,
+      "seg": {
+        "high_min_bins": 3
+      },
+      "dw": [
+        1.0,
+        2.5
+      ],
+      "ns": {
+        "beta": 0.5,
+        "k": 10,
+        "half_fov_deg": 40.0,
+        "max_m": 4.0,
+        "tau": 100.0
+      },
+      "room_pull": {
+        "weight_m": 8.0,
+        "adj_mix": 0.5
+      },
+      "stay": {
+        "bonus_m": 4.0
+      }
+    }
+  }
+}

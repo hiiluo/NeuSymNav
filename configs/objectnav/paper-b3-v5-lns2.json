@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "name": "paper-b3-v5-lns2",
+  "description": "B3-v5 + label_ns v2 (L3 detector track D, journal L3-sequential 03/12): v1 + 10 negative \"other\" prompts (label-confusion-v1-neg + prompt bank), theta 0.7 for tv_monitor and bed, near-miss detector labels routed to label_ns (bench/stool -> chair, computer monitor/mirror/painting -> tv_monitor, score >= 0.25). Unconfirmed fallback skips candidates label_ns rejects (veto_fallback).",
+  "detection_rule": "configs/objectnav/b0-detection-v1.json",
+  "mapping": "configs/objectnav/goal-categories-v1.json",
+  "detector_profile": "configs/demo-00806.hydra-tour-slm.experimental.local.json",
+  "stop_distance_m": 0.4,
+  "far_stop_distance_m": 0.9,
+  "aim_margin_m": 0.1,
+  "spin_turns": 12,
+  "approach_max_steps": 100,
+  "approach_no_path_steps": 10,
+  "approach_reached_far_steps": 3,
+  "face_max_steps": 6,
+  "memory_height_m": 1.5,
+  "fallback_best_unconfirmed": true,
+  "nav": {},
+  "context_prior": {
+    "min_score": 0.4,
+    "bonus_m": 4.0,
+    "sigma_m": 1.5,
+    "radius_m": 4.0,
+    "level_m": 0.5,
+    "weights": {
+      "toilet": {
+        "sink": 1.0,
+        "bathtub": 1.0,
+        "towel": 0.8,
+        "mirror": 0.4,
+        "washing machine": 0.3
+      },
+      "bed": {
+        "nightstand": 1.0,
+        "wardrobe": 0.8,
+        "dresser": 0.8,
+        "pillow": 0.6,
+        "lamp": 0.3
+      },
+      "sofa": {
+        "coffee table": 1.0,
+        "television": 0.7,
+        "fireplace": 0.6,
+        "armchair": 0.6,
+        "pillow": 0.4,
+        "rug": 0.4,
+        "floor lamp": 0.3
+      },
+      "tv_monitor": {
+        "sofa": 0.9,
+        "coffee table": 0.7,
+        "armchair": 0.5,
+        "fireplace": 0.4,
+        "desk": 0.3
+      },
+      "chair": {
+        "dining table": 1.0,
+        "table": 0.8,
+        "desk": 0.8,
+        "kitchen island": 0.5,
+        "counter": 0.3
+      },
+      "plant": {
+        "window": 0.4,
+        "vase": 0.6,
+        "sofa": 0.3,
+        "coffee table": 0.3
+      }
+    }
+  },
+  "semantic": {
+    "model_dir": "local-assets/models/b3/siglip2-base-patch16-224",
+    "device": "GPU",
+    "prompts": {
+      "sofa": "a sofa",
+      "toilet": "a toilet",
+      "bed": "a bed",
+      "chair": "a chair",
+      "tv_monitor": "a television",
+      "plant": "a potted plant"
+    },
+    "value_weight_m": 4.0,
+    "min_spread": 0.01,
+    "window_cells": 5
+  },
+  "clip_verify": null,
+  "target_labels": {
+    "vase": {
+      "goal": "plant",
+      "min_score": 0.5
+    },
+    "bench": {
+      "goal": "chair",
+      "min_score": 0.25
+    },
+    "stool": {
+      "goal": "chair",
+      "min_score": 0.25
+    },
+    "computer monitor": {
+      "goal": "tv_monitor",
+      "min_score": 0.25
+    },
+    "mirror": {
+      "goal": "tv_monitor",
+      "min_score": 0.25
+    },
+    "painting": {
+      "goal": "tv_monitor",
+      "min_score": 0.25
+    }
+  },
+  "low_conf": {
+    "detector_confidence": 0.1,
+    "targets": {
+      "plant": 0.1
+    }
+  },
+  "early_stop": {
+    "step_m": 0.25
+  },
+  "label_ns": {
+    "table": "configs/objectnav/l3/label-confusion-v1-neg.json",
+    "classes": [
+      "bed",
+      "chair",
+      "sofa",
+      "tv_monitor"
+    ],
+    "w_det": 0.0,
+    "tau": 0.01,
+    "theta": 0.6,
+    "max_crops": 8,
+    "min_crops": 2,
+    "prompt_bank": "configs/objectnav/l3/label-prompts-v1-neg.npz",
+    "theta_class": {
+      "tv_monitor": 0.7,
+      "bed": 0.7
+    },
+    "veto_fallback": true
+  }
+}

@@ -180,6 +180,8 @@ class PaperB0Policy:
                 continue
             cid = self.memory.add(observation.key.frame_index, as_label, float(det.score),
                                   o.points_world) if o is not None else None
+            if cid is not None:
+                self._on_goal_detection(cid, goal, float(det.score), observation, det)
             if cid is not None and goal == self.target and self._wants_crop(goal):
                 old = self._crops.get(cid)
                 if old is None or old[0] != observation.key.frame_index or old[1] < float(det.score):
@@ -427,6 +429,9 @@ class PaperB0Policy:
         if self.ctx is not None:
             return self.ctx.choose(frontiers, self.nav.path_length_m, self.nav.map.level.z_m)
         return min(frontiers, key=lambda f: self.nav.path_length_m(f.cell))
+
+    def _on_goal_detection(self, cid: int, goal: str, score: float, observation, det) -> None:
+        """A goal-category detection attached to memory candidate ``cid``. B0: ignored (B3 label_ns hooks here)."""
 
     def _on_detection(self, label: str, score: float, points_world, floor_z_m: float) -> None:
         """Every detection of a new view (any class), with its projected points or None. Default: ignored

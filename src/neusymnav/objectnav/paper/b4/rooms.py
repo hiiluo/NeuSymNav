@@ -72,6 +72,17 @@ class RoomSegConfig:
     vor_narrow_ratio: float = 0.8           # ... and <= ratio x the widest clearance within vor_context_m
     vor_context_m: float = 1.5
     vor_min_room_m2: float = 1.0            # smaller segments are merged into their neighbours
+    # L3 S1 (journal L3-sequential 01/12, "tường lanh tô"): high vertical surfaces. A cell is also a wall when its
+    # points above the base fall into >= high_min_bins distinct high_bin_m bins of high_band_m (a lintel or a high
+    # wall spans several heights; a flat ceiling only one or two). 0 = off (V0).
+    high_band_m: Tuple[float, float] = (1.9, 3.5)
+    high_bin_m: float = 0.1
+    high_min_bins: int = 0
+    # L3 S2 ("cắt theo cửa"): for each door centre given in ``IncrementalRooms.doors``, cut the free space at the
+    # narrowest point of the Voronoi graph within door_radius_m whose clearance is <= door_max_clear_m.
+    door_cut: bool = False
+    door_radius_m: float = 1.0
+    door_max_clear_m: float = 0.75
 
 
 def _otsu(img: np.ndarray) -> int:
@@ -105,8 +116,10 @@ def _norm255(x: np.ndarray) -> np.ndarray:
     return np.zeros(x.shape, np.float64) if m <= 0 else x * (255.0 / m)
 
 
-def occupancy_map(wall_hist: np.ndarray, full_hist: np.ndarray, cfg: RoomSegConfig) -> np.ndarray:
-    """HOV-SG steps 1-3: the padded "full map" (True = wall or outside the seen area)."""
+def occupancy_map(wall_hist: np.ndarray, full_hist: np.ndarray, cfg: RoomSegConfig,
+                  extra_walls: Optional[np.ndarray] = None) -> np.ndarray:
+    """HOV-SG steps 1-3: the padded "full map" (True = wall or outside the seen area). ``extra_walls`` (same shape
+    as the histograms; L3 S1 high vertical surfaces) are added to the walls skeleton."""
     res = cfg.resolution_m * cfg.downsample
     # 1. walls skeleton
     if cfg.wall_rule == 'hovsg':
@@ -115,6 +128,8 @@ def occupancy_map(wall_hist: np.ndarray, full_hist: np.ndarray, cfg: RoomSegConf
         walls = h > cfg.hist_threshold * h.max() if h.max() > 0 else np.zeros(h.shape, bool)
     else:
         walls = wall_hist >= cfg.wall_min_hits
+    if extra_walls is not None:
+        walls = walls | extra_walls
     walls = np.pad(walls, PAD)
     walls = ndimage.binary_closing(walls, structure=ndimage.generate_binary_structure(2, 1), iterations=1)
     # 2. outside boundary (filled external contour of the seen area)
@@ -179,13 +194,80 @@ def _flood(labels: np.ndarray, allowed: np.ndarray, targets: Optional[np.ndarray
     return lab
 
 
-def segment_hovsg(wall_hist: np.ndarray, full_hist: np.ndarray, cfg: RoomSegConfig) -> np.ndarray:
+def _voronoi_graph(free: np.ndarray, dist: np.ndarray, ir: np.ndarray, ic: np.ndarray, min_clear_cells: float):
+    """Generalised Voronoi graph of ``free`` (as in ``segment_voronoi`` step 1)."""
+    sep = np.zeros(free.shape, np.float64)
+    for dr, dc in ((0, 1), (1, 0)):
+        a_r, a_c = ir[:free.shape[0] - dr, :free.shape[1] - dc], ic[:free.shape[0] - dr, :free.shape[1] - dc]
+        b_r, b_c = ir[dr:, dc:], ic[dr:, dc:]
+        d = np.hypot(a_r - b_r, a_c - b_c)
+        sep[:free.shape[0] - dr, :free.shape[1] - dc] = np.maximum(sep[:free.shape[0] - dr, :free.shape[1] - dc], d)
+    return free & (sep >= np.maximum(2.0, dist)) & (dist >= min_clear_cells)
+
+
+def _cut_through(full: np.ndarray, dist: np.ndarray, ir: np.ndarray, ic: np.ndarray, idx, cut: np.ndarray) -> bool:
+    """Critical line through free cell ``idx``: to its nearest obstacle and to the nearest obstacle on the other side
+    (as in ``segment_voronoi`` step 3). Returns False when no opposite obstacle is found."""
+    p = np.array(idx)
+    f1 = np.array((ir[idx], ic[idx]))
+    v1 = f1 - p
+    rad = int(np.ceil(1.6 * dist[idx])) + 1
+    r0, r1 = max(0, p[0] - rad), min(full.shape[0], p[0] + rad + 1)
+    c0, c1 = max(0, p[1] - rad), min(full.shape[1], p[1] + rad + 1)
+    orr, occ = np.nonzero(full[r0:r1, c0:c1])
+    if not len(orr):
+        return False
+    v = np.stack([orr + r0 - p[0], occ + c0 - p[1]], 1).astype(np.float64)
+    cosang = (v @ v1) / (np.linalg.norm(v, axis=1) * max(np.linalg.norm(v1), 1e-9) + 1e-9)
+    opp = cosang < -0.17
+    if not opp.any():
+        return False
+    j = np.argmin(np.where(opp, np.hypot(v[:, 0], v[:, 1]), np.inf))
+    _line(cut, p, f1)
+    _line(cut, p, p + v[j])
+    return True
+
+
+def door_cuts(full: np.ndarray, doors, cfg: RoomSegConfig) -> np.ndarray:
+    """L3 S2: cut mask (same shape as ``full``) at the narrowest Voronoi point near each door.
+    ``doors``: iterable of (row, col) cells of ``full`` (padded frame), possibly fractional or outside."""
+    res = cfg.resolution_m * cfg.downsample
+    cut = np.zeros(full.shape, bool)
+    doors = [d for d in doors if 0 <= d[0] < full.shape[0] and 0 <= d[1] < full.shape[1]]
+    if not doors:
+        return cut
+    free = ~full
+    dist, (ir, ic) = ndimage.distance_transform_edt(free, return_indices=True)
+    vor = _voronoi_graph(free, dist, ir, ic, cfg.vor_min_clearance_m / res)
+    rad = cfg.door_radius_m / res
+    maxc = cfg.door_max_clear_m / res
+    k = int(np.ceil(rad))
+    for dr, dc in doors:
+        r, c = int(round(dr)), int(round(dc))
+        r0, r1 = max(0, r - k), min(full.shape[0], r + k + 1)
+        c0, c1 = max(0, c - k), min(full.shape[1], c + k + 1)
+        rr, cc = np.mgrid[r0:r1, c0:c1]
+        win = vor[r0:r1, c0:c1] & ((rr - dr) ** 2 + (cc - dc) ** 2 <= rad * rad) & (dist[r0:r1, c0:c1] <= maxc)
+        if not win.any():
+            continue
+        dw = np.where(win, dist[r0:r1, c0:c1], np.inf)
+        i, j = np.unravel_index(int(np.argmin(dw)), dw.shape)
+        _cut_through(full, dist, ir, ic, (r0 + i, c0 + j), cut)
+    return cut & free
+
+
+def segment_hovsg(wall_hist: np.ndarray, full_hist: np.ndarray, cfg: RoomSegConfig,
+                  extra_walls: Optional[np.ndarray] = None, doors=None) -> np.ndarray:
     """HOV-SG steps 1-5 on one (cropped) pair of histograms. Returns int32 labels of the same shape:
-    0 = no room (walls / outside / background), 1..n = rooms."""
+    0 = no room (walls / outside / background), 1..n = rooms. L3 options: ``extra_walls`` (S1 high vertical
+    surfaces, histogram frame) and ``doors`` ((row, col) door cells in the histogram frame; used when
+    ``cfg.door_cut``)."""
     if cfg.method == 'voronoi':
         return segment_voronoi(wall_hist, full_hist, cfg)
     res = cfg.resolution_m * cfg.downsample
-    full = occupancy_map(wall_hist, full_hist, cfg)
+    full = occupancy_map(wall_hist, full_hist, cfg, extra_walls)
+    if cfg.door_cut and doors:
+        full = full | door_cuts(full, [(r + PAD, c + PAD) for r, c in doors], cfg)
     # 4. seeds
     dist = ndimage.distance_transform_edt(~full)
     d8 = np.round(_norm255(dist)).astype(np.uint8)
@@ -302,6 +384,9 @@ def segment_voronoi(wall_hist: np.ndarray, full_hist: np.ndarray, cfg: RoomSegCo
     return ws[PAD:-PAD, PAD:-PAD]
 
 
+_POPCOUNT16 = np.array([bin(i).count('1') for i in range(1 << 16)], np.uint8)
+
+
 class IncrementalRooms:
     """Running wall/seen histograms + HOV-SG segmentation on demand + persistent room IDs."""
 
@@ -313,6 +398,13 @@ class IncrementalRooms:
         self.wall = np.zeros(self.shape, np.int32)
         self.full = np.zeros(self.shape, np.int32)
         self.labels = np.zeros(self.shape, np.int32)      # persistent room IDs, 0 = none
+        # L3 S1: bit b set when a point fell into high bin b of the cell (None when off)
+        nb = int(round((self.cfg.high_band_m[1] - self.cfg.high_band_m[0]) / self.cfg.high_bin_m))
+        if self.cfg.high_min_bins > 0 and nb > 16:
+            raise ValueError('high band holds at most 16 bins')
+        self.high = np.zeros(self.shape, np.uint16) if self.cfg.high_min_bins > 0 else None
+        self._high_bins = nb
+        self.doors = ()                     # L3 S2: world (x, y) door centres, set by the owner of the scene graph
         self._next_id = 1
         self.revision = 0
         self.timing = dict(add_s=0.0, segment_s=[], frames=0)
@@ -340,6 +432,10 @@ class IncrementalRooms:
             self._bbox = b if self._bbox is None else (min(b[0], self._bbox[0]), max(b[1], self._bbox[1]),
                                                        min(b[2], self._bbox[2]), max(b[3], self._bbox[3]))
         np.add.at(self.wall, (r[wall], c[wall]), 1)
+        if self.high is not None:
+            hb = np.floor((rel - cfg.high_band_m[0]) / cfg.high_bin_m).astype(np.int64)
+            hi = ok & (hb >= 0) & (hb < self._high_bins)
+            np.bitwise_or.at(self.high, (r[hi], c[hi]), np.left_shift(1, hb[hi]).astype(np.uint16))
         self.timing['add_s'] += time.perf_counter() - t0
         self.timing['frames'] += 1
 
@@ -375,7 +471,18 @@ class IncrementalRooms:
         def pool(a):
             a = a[r0:r1, c0:c1]
             return a.reshape(a.shape[0] // k, k, a.shape[1] // k, k).sum(axis=(1, 3))
-        new = segment_hovsg(pool(self.wall), pool(self.full), self.cfg)          # coarse cells
+        extra = None
+        if self.high is not None:
+            a = self.high[r0:r1, c0:c1]
+            a = np.bitwise_or.reduce(np.bitwise_or.reduce(a.reshape(a.shape[0] // k, k, a.shape[1] // k, k), axis=3),
+                                     axis=1)
+            extra = _POPCOUNT16[a] >= self.cfg.high_min_bins
+        doors = None
+        if self.cfg.door_cut and len(self.doors):
+            res = self.cfg.resolution_m
+            doors = [(((y - self.origin[1]) / res - r0) / k - 0.5, ((x - self.origin[0]) / res - c0) / k - 0.5)
+                     for x, y in self.doors]
+        new = segment_hovsg(pool(self.wall), pool(self.full), self.cfg, extra, doors)   # coarse cells
         old = self.labels[r0:r1:k, c0:c1:k]                                      # labels are constant per block
         out = np.zeros_like(new)
         # greedy matching by overlap (IoU) from a contingency table, largest overlaps first

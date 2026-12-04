@@ -1,0 +1,146 @@
+{
+ "schema_version": 1,
+ "name": "label-confusion-v1",
+ "description": "Detector confusion log P(per-frame goal label | GT class) of YOLOE-26m (taxonomy-v1, goal-categories-v1) on memory candidates of DEV-scene runs; built 02/12/2026 by tools/objectnav/l3/label_confusion_build.py. Used by objectnav/l3/label_ns.py.",
+ "scenes": [
+  "LT9Jq6dN3Ea",
+  "TEEsavR23oF",
+  "bCPU9suPUw9",
+  "k1cupFYWXJ6",
+  "qyAac8rV8Zk",
+  "wcojb4TFT35"
+ ],
+ "classes": [
+  "bed",
+  "chair",
+  "sofa",
+  "tv_monitor",
+  "toilet",
+  "plant",
+  "other"
+ ],
+ "labels": [
+  "bed",
+  "chair",
+  "sofa",
+  "tv_monitor",
+  "toilet",
+  "plant"
+ ],
+ "prompts": {
+  "bed": [
+   "a bed"
+  ],
+  "chair": [
+   "a chair",
+   "an armchair"
+  ],
+  "sofa": [
+   "a sofa"
+  ],
+  "tv_monitor": [
+   "a television",
+   "a computer monitor"
+  ],
+  "toilet": [
+   "a toilet"
+  ],
+  "plant": [
+   "a potted plant",
+   "a houseplant",
+   "flowers in a vase"
+  ],
+  "other": [
+   "a bench",
+   "a stool",
+   "a table",
+   "a pillow",
+   "a picture frame",
+   "a painting",
+   "a mirror",
+   "a window",
+   "a cabinet",
+   "a lamp",
+   "a fireplace",
+   "a vase without plants",
+   "a sink",
+   "a bathtub",
+   "a curtain",
+   "a towel",
+   "a basket"
+  ]
+ },
+ "log_likelihood": [
+  [
+   -0.0481,
+   -4.7469,
+   -3.3065,
+   -7.3496,
+   -7.3496,
+   -8.0427
+  ],
+  [
+   -2.6896,
+   -0.4288,
+   -1.2886,
+   -6.565,
+   -6.0149,
+   -6.634
+  ],
+  [
+   -1.527,
+   -2.479,
+   -0.3681,
+   -6.0221,
+   -6.8694,
+   -5.6654
+  ],
+  [
+   -6.6746,
+   -5.9814,
+   -6.6746,
+   -0.0076,
+   -6.6746,
+   -6.6746
+  ],
+  [
+   -3.5656,
+   -4.5872,
+   -5.6858,
+   -6.7845,
+   -0.0451,
+   -6.7845
+  ],
+  [
+   -4.14,
+   -2.5713,
+   -3.8035,
+   -5.0562,
+   -5.7494,
+   -0.1326
+  ],
+  [
+   -1.3526,
+   -0.8928,
+   -3.0445,
+   -1.36,
+   -3.8885,
+   -4.9416
+  ]
+ ],
+ "sources": [
+  {
+   "path": "runs/objectnav/l1-detdata/paper-b3-v5-dev60/CAND_TABLE.pkl",
+   "sha256": "d0b62c0ffc1621088a60a742f1da83a8f9495329f88540632ef9937f6e5d050e"
+  },
+  {
+   "path": "runs/objectnav/l1-detdata/paper-b3-v5-devx107/CAND_TABLE.pkl",
+   "sha256": "39ed478f7e10e410d2f68f358603b9c15c5d0ea7e43d585ae5aeed21aa73c98c"
+  },
+  {
+   "path": "runs/objectnav/l3-detdata/l3-nsadj-dev40/CAND_TABLE.pkl",
+   "sha256": "67b2cc70b51a83f565378b0fff5bb60253a573c45c9ab2171ce763c10af494cd"
+  }
+ ],
+ "n_candidates": 1673
+}

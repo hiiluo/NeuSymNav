@@ -503,3 +503,56 @@ def test_anchor_explore_ignores_other_floors_and_is_off_without_the_key_or_relat
         pol.context.add(1, 'table', 0.9, _box_points(6.0, -0.2, 6.4, 0.2), 0.0)
         pol.context.add(2, 'lamp', 0.9, _box_points(6.0, 0.6, 6.3, 0.9), 0.0)
         assert pol._choose_frontier(frontiers) is frontiers[0] and pol.ae['choices'] == 0
+
+
+# ---------------------------------------------------------------- instruction noun (L3, 03/12)
+def test_noun_attr_config_and_text(tmp_path):
+    data = json.loads(V5.read_text())
+    texts = _texts_file(tmp_path, ['A red chair.'])
+    (tmp_path / 'n').mkdir()
+    nouns = _texts_file(tmp_path / 'n', ['a photo of a armchair.'])
+    path = tmp_path / 'find.json'
+    attr = dict(texts=str(texts), weight=1.0)
+    for bad in (dict(attr=attr, noun_attr=dict(texts=str(nouns))),                              # missing prompt
+                dict(attr=attr, noun_attr=dict(texts=str(nouns), prompt='no placeholder')),
+                dict(noun_attr=dict(texts=str(nouns), prompt='a photo of a {}.'))):                # needs find.attr
+        path.write_text(json.dumps(dict(data, find=bad)))
+        with pytest.raises(ValueError):
+            FindConfig.load(path)
+    path.write_text(json.dumps(dict(data, find=dict(attr=attr, noun_attr=dict(texts=str(nouns), prompt='a photo of a {}.')))))
+    pol = FindPolicy.__new__(FindPolicy)
+    pol.cfg = FindConfig.load(path)
+    pol.noun_text = None
+    pol._noun = 'armchair'
+    assert pol._attr_text(TargetSpec('chair')) is not None and pol.noun_text == 'a photo of a armchair.'
+    assert pol._attr_text(TargetSpec('chair', attributes=('A red chair.',))) is not None   # instance text wins
+    pol._noun = ''
+    assert pol._attr_text(TargetSpec('chair')) is None                                     # no noun: no attribute
+    pol._noun = 'stool'
+    with pytest.raises(ValueError):
+        pol._attr_text(TargetSpec('chair'))                                                # never exported: refuse
+    path.write_text(json.dumps(dict(data, find=dict(attr=attr))))
+    pol.cfg = FindConfig.load(path)
+    pol._noun = 'armchair'
+    assert pol._attr_text(TargetSpec('chair')) is None                                     # key off: as before
+
+
+def test_noun_breaks_settle_ties_only_inside_a_room_tier():
+    """In-room rank first (class, then P); the noun similarity orders candidates of one tier, distance only last."""
+    class NoScene(FindPolicy):
+        scene = None
+
+    pol = NoScene.__new__(NoScene)
+    pol.cfg = SimpleNamespace(find=dict(attr=dict(texts='-', weight=1.0)))
+    pol.nav = SimpleNamespace(robot_xy=(0.0, 0.0))
+    cands = [SimpleNamespace(cid=i, centroid_xy=(float(i + 1), 0.0), points=np.zeros((1, 3))) for i in range(3)]
+    verdict = {0: (predicates.PENDING, 0.28), 1: (predicates.PENDING, 0.28), 2: (predicates.PENDING, 0.40)}
+    pol.in_room = SimpleNamespace(
+        check=lambda oid, pts, scene: predicates.Verdict(verdict[int(oid[1:])][0], dict(P={'hallway': verdict[int(oid[1:])][1]})),
+        p_scope=lambda v: max(v.detail['P'].values()))
+    pol._score = lambda c, log=False: 0
+    sim = {0: 0.119, 1: 0.132, 2: 0.05}
+    pol._attr = lambda c: sim[c.cid]
+    assert [r[3].cid for r in pol._ranked(cands)] == [2, 1, 0]   # higher P first; same P: armchair-like crop over nearer
+    pol._attr = lambda c: None                                    # no noun: nearest within the tier (as before)
+    assert [r[3].cid for r in pol._ranked(cands)] == [2, 0, 1]

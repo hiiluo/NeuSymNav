@@ -60,9 +60,15 @@ class PaperB3Config(PaperB0Config):
     low_conf: Optional[dict] = None
     endgame: Optional[dict] = None
     early_stop: Optional[dict] = None
+    label_ns: Optional[dict] = None          # L3 detector track: neuro-symbolic label posterior (l3/label_ns.py)
 
     def __post_init__(self):
         super().__post_init__()
+        if self.label_ns is not None:
+            from ...l3.label_ns import check_cfg
+            check_cfg(self.label_ns)
+            if self.semantic is None:
+                raise ValueError('label_ns uses the semantic model: give a semantic block')
         if self.semantic is not None and set(self.semantic) != SEMANTIC_KEYS:
             raise ValueError('semantic needs exactly %s' % sorted(SEMANTIC_KEYS))
         if self.clip_verify is not None:
@@ -135,6 +141,11 @@ class PaperB3Policy(PaperB0Policy):
         self._sem_view = None
         self._endgame, self._eg_tried, self.endgame_events = None, set(), []   # _endgame: cid
         self.early_events = []
+        self.label_ns, self._ns_memory, self._ns_embed_s = None, None, 0.0
+        if self.cfg.label_ns is not None:
+            from ...l3.label_ns import LabelPosterior
+            from .clip_client import REPO
+            self.label_ns = LabelPosterior(self.cfg.label_ns, self.clip.text, root=REPO)
 
     def close(self) -> None:
         if self._base_client is not None:
@@ -145,6 +156,42 @@ class PaperB3Policy(PaperB0Policy):
             self._low = None
         if self.clip is not None:
             self.clip.close()
+
+    # ---------------------------------------------------------------- label_ns
+    def _on_goal_detection(self, cid, goal, score, observation, det) -> None:
+        super()._on_goal_detection(cid, goal, score, observation, det)
+        lp = self.label_ns
+        if lp is None or self.target not in lp.targets:
+            return
+        from ...l3.label_ns import CONFUSABLE
+        if goal not in CONFUSABLE[self.target]:
+            return
+        if self._ns_memory is not self.memory:                 # new episode memory: route confirmation through NS
+            self._ns_memory = self.memory
+            base = self.memory.confirmed
+
+            def confirmed(cand, target, _base=base, _lp=lp, _floor=self.memory.floor_z_m):
+                d = _lp.decide(cand, target, _floor)
+                return _base(cand, target) if d is None else d
+            self.memory.confirmed = confirmed
+            if lp.veto_fallback:                               # v2: no unconfirmed stop at an NS-rejected candidate
+                mem = self.memory
+
+                def best_unconfirmed(target, _mem=mem, _lp=lp):
+                    pool = [c for c in _mem.candidates.values() if c.rejected is None and c.views.get(target)
+                            and not _lp.vetoed(c, target)]
+                    return max(pool, key=lambda c: (c.count(target, _mem.rule[target]['threshold']), c.best_score(target)),
+                               default=None)
+                self.memory.best_unconfirmed = best_unconfirmed
+        if not lp.wants(cid, score):
+            return
+        from ...detector_eval.masks import bbox_xyxy
+        crop = crop_box(np.asarray(observation.rgb), bbox_xyxy(det.mask), det.mask.shape, 0.15)
+        if min(crop.shape[:2]) < 8:
+            return
+        t0 = time.perf_counter()
+        lp.add(cid, score, self.clip.embed([crop])[0])
+        self._ns_embed_s += time.perf_counter() - t0
 
     # ---------------------------------------------------------------- perception
     def _perceive(self, obs) -> None:
@@ -218,6 +265,8 @@ class PaperB3Policy(PaperB0Policy):
 
     def _eg_pool(self):
         pool = [c for c in self.memory.candidates.values() if c.views.get(self.target) and c.cid not in self._eg_tried]
+        if self.label_ns is not None and self.label_ns.veto_fallback:
+            pool = [c for c in pool if not self.label_ns.vetoed(c, self.target)]
         return sorted(pool, key=lambda c: -c.best_score(self.target))
 
     def _start_endgame(self, cand, why: str, reach_m: float) -> None:
@@ -324,6 +373,10 @@ class PaperB3Policy(PaperB0Policy):
             rec['endgame'] = self.endgame_events
         if self.cfg.early_stop is not None:
             rec['early_stop'] = self.early_events
+        if self.label_ns is not None:
+            cands = [] if self.memory is None else list(self.memory.candidates.values())
+            rec['label_ns'] = dict(embeds=self.label_ns.n_embed, embed_s=round(self._ns_embed_s, 2),
+                                   candidates=self.label_ns.summary(cands, self.target))
         if self._low_extra0 is not None:
             rec['low_conf'] = dict(extra_detections=self._low.extra - self._low_extra0,
                                    threshold=self.rule['categories'][self.target]['threshold'])
