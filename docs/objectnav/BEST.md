@@ -1,5 +1,7 @@
 # Nhánh `kiet/l3`: bản tốt nhất L1 / L2 / L3 (đọc file này trước)
 
+Tình trạng chi tiết của L3 (kiến trúc, các phiên bản, phân tích, phần chưa làm): [L3-STATUS.md](L3-STATUS.md).
+
 Cập nhật: **04/12/2026**. Nhánh này là code chung của cả ba cấp. Các cấp **chồng lên nhau**, không phải ba code riêng:
 
 ```
