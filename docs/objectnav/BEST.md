@@ -53,19 +53,34 @@ Kết quả ở `runs/objectnav/<tên-run>/REPORT.txt`. Các script resume đư�
 Chi tiết L1: `docs/objectnav/b3-v5-handoff.md`; L2: `docs/objectnav/L2-handoff.md`; L3: `docs/objectnav/L3b-inroom-design.md`
 và journal `docs/objectnav/journal/L3-sequential.md`.
 
-## 3. Những thứ KHÔNG có trong git (phải tự dựng)
+## 3. Những thứ KHÔNG có trong git: model, dữ liệu, môi trường (làm theo thứ tự)
 
-| Thứ | Dùng ở | Cách có |
-|---|---|---|
-| SigLIP2 xuất OpenVINO `local-assets/models/b3/siglip2-base-patch16-224/` + venv `.runtime/clip-ov` | L1, L2, L3 | `docs/objectnav/b3-v5-handoff.md` mục setup (`clip_bench.py`, `export_texts.py`); lần đầu tải `google/siglip2-base-patch16-224` |
-| Embedding mô tả InstanceNav `.../instance_texts/iin_text-val.npz` | L2, L3 | `tools/objectnav/instance/export_instance_texts.py` |
-| YOLOE 26m (`local-assets/models/yoloe-26m-seg.pt`) + bản OpenVINO | L1, L2, L3 | xem `docs/objectnav/phase2-detector-design.md` |
-| **Detector profile** `configs/demo-00806.hydra-tour-slm.experimental.local.json` | mọi config ở mục 1 (`detector_profile`) | file `.local.json` bị ignore, chứa **đường dẫn tuyệt đối máy Kiệt** (`/home/kiettran05/...`). Teammate cần bản sao (xin Kiệt) rồi sửa đường dẫn model cho máy mình |
-| Dữ liệu HM3D v0.2 + ObjectNav v2 + InstanceNav | mọi cấp | đường dẫn cứng `DEFAULT_HABITAT_DATA` trong `src/neusymnav/objectnav/episodes.py` (`~/Desktop/test_Room_segmentation/Rebuild_3DScene_OccuSG/artifacts/habitat_data`) |
-| Dữ liệu **LangMap** (annotation + task) | L3 | tải từ `github.com/bo-miao/LangMap` (CC BY-NC, **không được đưa vào repo**), đặt ở `~/dl/langmap` (`DEFAULT_ROOT` trong `src/neusymnav/objectnav/langmap_episodes.py`) |
+Không có model hay dữ liệu nào trong repo (`local-assets/`, `.runtime/`, `runs/`, dữ liệu đều bị ignore, và CI chặn nếu lỡ thêm).
+Hướng dẫn gốc đã có sẵn trong repo; bảng dưới chỉ đúng chỗ cho ba config ở mục 1.
 
-Các file `.npz` nhỏ trong `configs/objectnav/l3/` (embedding text prompt / tên phòng / danh từ) **có trong git**, tạo bởi các tool
-`tools/objectnav/l3/encode_prompts.py`, `export_room_name_texts.py`.
+| # | Thứ cần có | Dùng ở | Tải / tạo ở đâu | Đặt ở đâu |
+|---|---|---|---|---|
+| 1 | **Habitat-sim** (conda env `habitat`) | sim + chấm điểm, mọi cấp | `docs/objectnav/policy-dev-cheatsheet.md` mục 6 | `~/miniconda3/envs/habitat/bin/python` (đường dẫn cứng trong `tools/objectnav/paper/run_dev60.sh`, `tools/objectnav/l3/run_l3b.sh`) |
+| 2 | **Cảnh HM3D v0.2 val** + **ObjectNav HM3D v2 val** | mọi cấp | tài khoản HM3D/Matterport; `docs/local-assets.md` mục "Cảnh HM3D"; `tools/datasets/place_kaggle_downloads.py` | `DEFAULT_HABITAT_DATA` trong `src/neusymnav/objectnav/episodes.py` = `~/Desktop/test_Room_segmentation/Rebuild_3DScene_OccuSG/artifacts/habitat_data` (**đường dẫn cứng**: sửa hằng này hoặc tạo symlink) |
+| 3 | **YOLOE-26m-seg** (`yoloe-26m-seg.pt`) + `mobileclip2_b.ts` | detector, mọi cấp | Ultralytics assets v8.4.0 (`github.com/ultralytics/assets/releases/download/v8.4.0/`); `docs/local-assets.md` mục "Detector dùng chung" (có SHA-256) | `local-assets/models/` (symlink như hướng dẫn) |
+| 4 | **YOLOE xuất OpenVINO** (XML/BIN + `end2end-metadata.json`) | detector, mọi cấp | xin Kiệt thư mục `.runtime/hydra_ws/artifacts/hydra-cpu-resolution-ab-00805-20261104/openvino-model/`. Chạy Torch CPU (`--detector-backend torch`) được nhưng **chậm hơn và khác baseline**, số không so được | như đường dẫn bên trái |
+| 5 | **Detector profile** `configs/demo-00806.hydra-tour-slm.experimental.local.json` | `detector_profile` của mọi config ở mục 1 | sinh bằng `python3 handoff/3dsg-v11/install.py --habitat-data <...>` từ template `handoff/3dsg-v11/templates/configs/...json.template` (xem `handoff/3dsg-v11/README.md`). File `.local.json` của Kiệt chứa đường dẫn tuyệt đối máy Kiệt, **đừng chép nguyên** | `configs/` |
+| 6 | **SigLIP2** `google/siglip2-base-patch16-224` xuất OpenVINO + venv `.runtime/clip-ov` (Python 3.12, openvino 2026.4.1, torch 2.15.0+cpu, transformers 5.23.0) | value map, `clip_verify`, NS, `room_pull`, thuộc tính L2, `label_ns` | lần đầu tải từ Hugging Face; lệnh `clip_bench.py` + `export_texts.py` ở `docs/objectnav/b3-v5-handoff.md` mục 3 | `local-assets/models/b3/siglip2-base-patch16-224/` |
+| 7 | Embedding text cho mọi prompt của config | như trên | `tools/objectnav/b3/export_texts.py <config>`: chạy **cho từng config** dùng (thiếu prompt thì `ClipClient` báo lỗi) | cùng thư mục SigLIP2 |
+| 8 | **InstanceNav** (IIN v3 val episodes + `val_text.json.gz` mô tả của PSL) | L2 (và để tạo file 9) | `instance_imagenav_hm3d_v3.zip` từ `dl.fbaipublicfiles.com/habitat/data/datasets/imagenav/hm3d/v3/` (chỉ giải nén `val/`); `val_text.json.gz` từ Google Drive trong README của PSL-InstanceNav. sha256 ở `docs/objectnav/journal/L2-instance-relational.md` (26/11) | `~/dl/instancenav/iin_v3/...` và `~/dl/instancenav/text/` (hoặc biến môi trường `NEUSYMNAV_INSTANCENAV`) |
+| 9 | Embedding mô tả InstanceNav `iin_text-val.npz` | L2, L3 (config L3 kế thừa `find.attr` của v2g nên vẫn tham chiếu file này) | `tools/objectnav/instance/export_instance_texts.py` (cần 6 + 8) | `local-assets/models/b3/siglip2-base-patch16-224/instance_texts/` |
+| 10 | **LangMap** annotation (36 file `*.json.gz`) | L3 | Hugging Face `bo-miao/LangMap` (**CC BY-NC 4.0**, không được đưa vào repo); sha256 trong journal L3 (29/11) | `~/dl/langmap/annotations/` (`DEFAULT_ROOT` trong `src/neusymnav/objectnav/langmap_episodes.py`, đường dẫn cứng) |
+
+**Không cần** cho ba config tốt nhất: Qwen3-VL / llama-server (chỉ dùng cho VLM verifier B1 đã bỏ và vài tool phân tích offline),
+Hydra/ROS, repo PlaNaVid (`~/dl/langmap/repo`, chỉ để đọc log so sánh). Hướng dẫn nếu cần: `docs/local-assets.md` mục "Qwen3-VL".
+
+Đã có trong git, không phải tải: KB `configs/objectnav/kb/`, alias `configs/objectnav/l3/room-alias-v1.json`, taxonomy, các split
+`configs/objectnav/splits/`, bảng `label-confusion`, và các `.npz` nhỏ trong `configs/objectnav/l3/` (tạo bởi
+`tools/objectnav/l3/encode_prompts.py`, `export_room_name_texts.py`).
+
+Kiểm nhanh sau khi dựng: chạy `bash tools/objectnav/paper/run_dev60.sh smoke-l1 b3 configs/objectnav/paper-b3-v5.json` với một
+manifest vài tập (copy `configs/objectnav/splits/hm3d_v2-val-dev.json` rồi cắt bớt vào `runs/objectnav/smoke-l1/manifest.json`).
+Thiếu model hay prompt thì lượt chạy dừng ngay ở bước tạo policy.
 
 ## 4. Tình trạng kiểm chứng (thật thà)
 
