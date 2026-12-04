@@ -38,11 +38,22 @@ def pinned(entry, name):
     return path, digest
 
 
-def build_detector(profile, confidence):
-    d = json.loads(Path(profile).read_text())['detector']
+def build_detector(profile, confidence, backend=None, taxonomy=None, device=None):
+    """backend / taxonomy / device override the profile (L3 detector T0.1: new prompts need the torch backend, the
+    OpenVINO IR has the profile's prompts baked in)."""
+    d = dict(json.loads(Path(profile).read_text())['detector'])
     checkpoint, _ = pinned(d['checkpoint'], 'checkpoint')
     encoder, _ = pinned(d['encoder'], 'encoder')
-    taxonomy_path, _ = pinned(d['taxonomy'], 'taxonomy')
+    if taxonomy is not None:
+        taxonomy_path = Path(taxonomy)
+        if (backend or d.get('backend')) == 'openvino_gpu':
+            raise SystemExit('a taxonomy override needs --backend torch (the OpenVINO IR has the profile prompts)')
+    else:
+        taxonomy_path, _ = pinned(d['taxonomy'], 'taxonomy')
+    if backend is not None:
+        d['backend'] = backend
+    if device is not None:
+        d['device'] = device
     kwargs = {}
     if d.get('backend') == 'openvino_gpu':
         xml, xml_sha = pinned(d['openvino_model'], 'openvino_model')
@@ -58,7 +69,8 @@ def build_detector(profile, confidence):
     recipe = dict(profile=str(profile), checkpoint=str(checkpoint), backend=detector.backend, device=d['device'],
                   imgsz=int(d['imgsz']), max_detections=int(d['max_detections']), confidence_floor=float(confidence),
                   runtime_confidence_threshold=float(d['confidence_threshold']),
-                  openvino_device=detector.openvino_device_name, taxonomy=str(taxonomy_path))
+                  openvino_device=detector.openvino_device_name, taxonomy=str(taxonomy_path),
+                  taxonomy_sha256=hashlib.sha256(Path(taxonomy_path).read_bytes()).hexdigest())
     return detector, recipe
 
 
@@ -77,12 +89,15 @@ def main(argv=None):
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--profile', type=Path, default=DEFAULT_PROFILE)
     ap.add_argument('--confidence-floor', type=float, default=0.01)
+    ap.add_argument('--backend', choices=('torch', 'openvino_gpu'), default=None)
+    ap.add_argument('--taxonomy', type=Path, default=None)
+    ap.add_argument('--device', default=None)
     a = ap.parse_args(argv)
     rows = [json.loads(line) for line in (a.views / 'views.jsonl').read_text().splitlines() if line.strip()]
     done = set()
     if a.out.exists():
         done = {json.loads(line)['frame_id'] for line in a.out.read_text().splitlines() if line.strip()}
-    detector, recipe = build_detector(a.profile, a.confidence_floor)
+    detector, recipe = build_detector(a.profile, a.confidence_floor, a.backend, a.taxonomy, a.device)
     meta_path = a.out.with_suffix('.recipe.json')
     if meta_path.exists() and json.loads(meta_path.read_text()) != recipe:
         raise SystemExit('existing predictions were made with a different recipe; use a new --out')
